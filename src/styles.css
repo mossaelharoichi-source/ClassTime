@@ -24,6 +24,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -169,30 +173,22 @@ body {
   font-weight: 600;
 }
 
-.migration-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--primary-soft);
-  border-color: #bfdbfe;
-}
-
-.migration-banner .panel-hint {
-  margin: 4px 0 0;
-}
-
-.migration-banner-actions {
-  display: flex;
-  justify-content: flex-end;
+.remember-row {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
 }
 
-@media (min-width: 640px) {
-  .migration-banner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
+.remember-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+  cursor: pointer;
 }
 
 .brand {

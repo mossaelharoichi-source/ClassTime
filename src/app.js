@@ -1,10 +1,13 @@
 import { downloadXlsxReport } from './xlsx-export.js';
-import { supabase, isSupabaseConfigured, allowSignup } from './supabase.js';
+import {
+  initSupabase,
+  getSupabase,
+  getStaySignedInPreference,
+  setStaySignedInPreference
+} from './supabase.js';
 import {
   isValidSessionRecord,
   isValidStudentRecord,
-  getLegacyLocalData,
-  markLegacyMigrated,
   fetchCloudData,
   createStudentRecord,
   updateStudentRecord,
@@ -71,6 +74,7 @@ const authTabSignup = document.getElementById('auth-tab-signup');
 const authForm = document.getElementById('auth-form');
 const authEmail = document.getElementById('auth-email');
 const authPassword = document.getElementById('auth-password');
+const authRemember = document.getElementById('auth-remember');
 const authError = document.getElementById('auth-error');
 const authInfo = document.getElementById('auth-info');
 const authSubmitBtn = document.getElementById('auth-submit-btn');
@@ -78,12 +82,6 @@ const appMain = document.getElementById('app-main');
 const appFooter = document.getElementById('app-footer');
 const syncStatusNote = document.getElementById('sync-status-note');
 const syncNowBtn = document.getElementById('sync-now-btn');
-
-// DOM References — Local Migration Banner
-const localMigrationBanner = document.getElementById('local-migration-banner');
-const localMigrationDesc = document.getElementById('local-migration-desc');
-const dismissMigrationBtn = document.getElementById('dismiss-migration-btn');
-const importLocalBtn = document.getElementById('import-local-btn');
 
 // DOM References — Students Roster
 const studentsCountBadge = document.getElementById('students-count-badge');
@@ -182,9 +180,9 @@ const toastEl = document.getElementById('toast');
 // State
 let currentUser = null;
 let authMode = 'signin';
+let signupAllowed = true;
 let students = [];
 let sessions = [];
-let pendingLegacyData = { students: [], sessions: [] };
 let isSyncing = false;
 let activeStudentForLesson = null;
 let activeStudentForEdit = null;
@@ -291,7 +289,7 @@ function setAppScreen(screen) {
 }
 
 function setAuthMode(mode) {
-  authMode = !allowSignup ? 'signin' : mode;
+  authMode = !signupAllowed ? 'signin' : mode;
   clearError(authError);
   clearError(authInfo);
 
@@ -303,26 +301,6 @@ function setAuthMode(mode) {
   authHeading.textContent = isSignup ? 'Create ClassTime Account' : 'Sign In to ClassTime';
   authSubmitBtn.textContent = isSignup ? 'Create Account' : 'Sign In';
   authPassword.autocomplete = isSignup ? 'new-password' : 'current-password';
-}
-
-function refreshLocalMigrationBanner() {
-  if (!currentUser) {
-    localMigrationBanner.hidden = true;
-    return;
-  }
-
-  pendingLegacyData = getLegacyLocalData(currentUser.id);
-  const stuCount = pendingLegacyData.students.length;
-  const sesCount = pendingLegacyData.sessions.length;
-
-  if (stuCount === 0 && sesCount === 0) {
-    localMigrationBanner.hidden = true;
-    return;
-  }
-
-  localMigrationDesc.textContent =
-    `Found ${stuCount} ${stuCount === 1 ? 'student' : 'students'} and ${sesCount} ${sesCount === 1 ? 'session' : 'sessions'} saved locally on this browser.`;
-  localMigrationBanner.hidden = false;
 }
 
 async function syncFromCloud({ silent = false } = {}) {
@@ -337,7 +315,6 @@ async function syncFromCloud({ silent = false } = {}) {
     sessions = data.sessions;
     syncStatusNote.textContent = 'Synced with Supabase';
     render();
-    refreshLocalMigrationBanner();
     if (!silent) {
       showToast('Synced with Supabase');
     }
@@ -362,19 +339,19 @@ function enterSignedOutState() {
   currentUser = null;
   students = [];
   sessions = [];
-  pendingLegacyData = { students: [], sessions: [] };
   userEmailBadge.textContent = '';
-  localMigrationBanner.hidden = true;
   closeDialog(logLessonDialog);
   closeDialog(studentReportDialog);
   closeDialog(editStudentDialog);
   closeDialog(deleteDialog);
+  authRemember.checked = getStaySignedInPreference();
   setAuthMode('signin');
   setAppScreen('auth');
 }
 
 async function handleAuthSubmit(e) {
   e.preventDefault();
+  const supabase = getSupabase();
   if (!supabase) return;
 
   clearError(authError);
@@ -394,6 +371,7 @@ async function handleAuthSubmit(e) {
     return;
   }
 
+  setStaySignedInPreference(authRemember.checked);
   authSubmitBtn.disabled = true;
   authSubmitBtn.textContent = authMode === 'signup' ? 'Creating account...' : 'Signing in...';
 
@@ -430,6 +408,7 @@ async function handleAuthSubmit(e) {
 }
 
 async function handleSignOut() {
+  const supabase = getSupabase();
   if (!supabase) return;
   signOutBtn.disabled = true;
   try {
@@ -1355,48 +1334,11 @@ function applyDefaultFilters() {
 }
 
 // Event Listeners — Auth & Sync
-if (!allowSignup) {
-  authTabs.hidden = true;
-}
-
 authTabSignin.addEventListener('click', () => setAuthMode('signin'));
 authTabSignup.addEventListener('click', () => setAuthMode('signup'));
 authForm.addEventListener('submit', handleAuthSubmit);
 signOutBtn.addEventListener('click', handleSignOut);
 syncNowBtn.addEventListener('click', () => syncFromCloud({ silent: false }));
-
-dismissMigrationBtn.addEventListener('click', () => {
-  if (!currentUser) return;
-  markLegacyMigrated(currentUser.id);
-  localMigrationBanner.hidden = true;
-});
-
-importLocalBtn.addEventListener('click', async () => {
-  if (!currentUser) return;
-  importLocalBtn.disabled = true;
-  importLocalBtn.textContent = 'Importing...';
-
-  try {
-    const result = await importRecordsToCloud(
-      currentUser.id,
-      pendingLegacyData.students,
-      pendingLegacyData.sessions,
-      students,
-      sessions
-    );
-    markLegacyMigrated(currentUser.id);
-    localMigrationBanner.hidden = true;
-    await syncFromCloud({ silent: true });
-    showToast(
-      `Imported ${result.studentsAdded} students and ${result.sessionsAdded} sessions to Supabase`
-    );
-  } catch (err) {
-    showToast(err?.message || 'Could not import local data');
-  } finally {
-    importLocalBtn.disabled = false;
-    importLocalBtn.textContent = 'Import to Cloud';
-  }
-});
 
 // Event Listeners — Students & Sessions
 toggleNewStudentBtn.addEventListener('click', () => {
@@ -1703,13 +1645,16 @@ if (
 // Initialize App & Auth Session
 async function initApp() {
   applyDefaultFilters();
+  setAppScreen('loading');
 
-  if (!isSupabaseConfigured || !supabase) {
+  const { supabase, configured, allowSignup } = await initSupabase();
+  signupAllowed = allowSignup;
+  authTabs.hidden = !signupAllowed;
+
+  if (!configured || !supabase) {
     setAppScreen('setup');
     return;
   }
-
-  setAppScreen('loading');
 
   try {
     const { data, error } = await supabase.auth.getSession();

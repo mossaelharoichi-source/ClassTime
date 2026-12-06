@@ -95,6 +95,11 @@
           />
         </div>
 
+        <label class="remember-row">
+          <input type="checkbox" id="auth-remember" checked />
+          <span>Stay signed in on this device</span>
+        </label>
+
         <p id="auth-error" class="form-error" role="alert" hidden></p>
         <p id="auth-info" class="form-info" role="status" hidden></p>
 
@@ -105,17 +110,6 @@
     </section>
 
     <main id="app-main" class="main-content" hidden>
-      <!-- Optional one-click local browser data migration banner -->
-      <section id="local-migration-banner" class="card migration-banner no-print" hidden>
-        <div class="migration-banner-text">
-          <strong>Local browser data found</strong>
-          <p id="local-migration-desc" class="panel-hint"></p>
-        </div>
-        <div class="migration-banner-actions">
-          <button type="button" id="dismiss-migration-btn" class="btn btn-ghost btn-sm">Dismiss</button>
-          <button type="button" id="import-local-btn" class="btn btn-primary btn-sm">Import to Cloud</button>
-        </div>
-      </section>
       <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
       <section class="card no-print" aria-labelledby="students-heading">
         <div class="card-header">

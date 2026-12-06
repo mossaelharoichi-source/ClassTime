@@ -1,4 +1,4 @@
-const CACHE_NAME = 'classtime-v4';
+const CACHE_NAME = 'classtime-v5';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -34,8 +34,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never cache cross-origin calls (e.g., Supabase API & Auth requests)
+  // Never cache cross-origin calls or runtime env config
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/env-config.json')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

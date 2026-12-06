@@ -6,7 +6,7 @@ A lightweight, mobile-first Progressive Web App (PWA) to track online English te
 
 - `index.html` — App layout, auth screens, and print/PDF report container
 - `src/app.js` — Application UI logic, auth flow, reporting, and JSON backup/restore
-- `src/store.js` — Supabase Postgres queries, cloud sync, and localStorage migration helper
+- `src/store.js` — Supabase Postgres queries and cloud sync
 - `src/supabase.js` — Vite-configured Supabase client (`VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`)
 - `src/xlsx-export.js` — Self-contained pure-JS `.xlsx` (OOXML) generator
 - `src/styles.css` — Mobile-first responsive styles and clean `@media print` PDF layout

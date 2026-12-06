@@ -1,8 +1,4 @@
-import { supabase } from './supabase.js';
-
-const LEGACY_SESSIONS_KEY = 'classtime_sessions_v1';
-const LEGACY_STUDENTS_KEY = 'classtime_students_v1';
-const MIGRATED_PREFIX = 'classtime_migrated_';
+import { getSupabase } from './supabase.js';
 
 function isValidIsoDateString(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
@@ -55,57 +51,14 @@ function mapSessionRow(row) {
   };
 }
 
-function loadLegacyArray(key, validator) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(validator) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function getLegacyLocalData(userId) {
-  try {
-    if (localStorage.getItem(`${MIGRATED_PREFIX}${userId}`) === '1') {
-      return { students: [], sessions: [] };
-    }
-  } catch {
-    return { students: [], sessions: [] };
-  }
-
-  const sessions = loadLegacyArray(LEGACY_SESSIONS_KEY, isValidSessionRecord);
-  let students = loadLegacyArray(LEGACY_STUDENTS_KEY, isValidStudentRecord);
-
-  if (students.length === 0 && sessions.length > 0) {
-    const byLower = new Map();
-    for (const s of sessions) {
-      const key = s.student.trim().toLowerCase();
-      if (!byLower.has(key)) {
-        byLower.set(key, {
-          id: s.studentId || `stu_${key}`,
-          name: s.student.trim(),
-          level: (s.level || '').trim(),
-          createdAt: s.createdAt || new Date().toISOString()
-        });
-      }
-    }
-    students = Array.from(byLower.values());
-  }
-
-  return { students, sessions };
-}
-
-export function markLegacyMigrated(userId) {
-  try {
-    localStorage.setItem(`${MIGRATED_PREFIX}${userId}`, '1');
-  } catch {
-    // Ignore storage restriction errors
-  }
+function requireClient() {
+  const sb = getSupabase();
+  if (!sb) throw new Error('Supabase client is not configured.');
+  return sb;
 }
 
 export async function fetchCloudData() {
+  const supabase = requireClient();
   const [studentsRes, sessionsRes] = await Promise.all([
     supabase
       .from('students')
@@ -128,6 +81,7 @@ export async function fetchCloudData() {
 }
 
 export async function createStudentRecord(userId, { name, level }) {
+  const supabase = requireClient();
   const { data, error } = await supabase
     .from('students')
     .insert({ user_id: userId, name, level })
@@ -145,6 +99,7 @@ export async function createStudentRecord(userId, { name, level }) {
 }
 
 export async function updateStudentRecord(userId, studentId, { name, level, oldName }) {
+  const supabase = requireClient();
   const { data, error } = await supabase
     .from('students')
     .update({ name, level })
@@ -181,6 +136,7 @@ export async function updateStudentRecord(userId, studentId, { name, level, oldN
 }
 
 export async function deleteStudentRecord(userId, studentId) {
+  const supabase = requireClient();
   const { error } = await supabase
     .from('students')
     .delete()
@@ -191,6 +147,7 @@ export async function deleteStudentRecord(userId, studentId) {
 }
 
 export async function createSessionRecord(userId, { studentId, date, student, level, hours }) {
+  const supabase = requireClient();
   const { data, error } = await supabase
     .from('sessions')
     .insert({
@@ -209,6 +166,7 @@ export async function createSessionRecord(userId, { studentId, date, student, le
 }
 
 export async function deleteSessionRecord(userId, sessionId) {
+  const supabase = requireClient();
   const { error } = await supabase
     .from('sessions')
     .delete()
@@ -231,6 +189,7 @@ export async function importRecordsToCloud(
   existingStudents,
   existingSessions
 ) {
+  const supabase = requireClient();
   const studentByKey = new Map();
   for (const st of existingStudents) {
     studentByKey.set(st.name.trim().toLowerCase(), st);

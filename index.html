@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Lightweight mobile-friendly teaching hours tracker with student profiles and per-student French/English Excel (.xlsx) and PDF reports." />
+  <meta name="theme-color" content="#1E3A8A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ClassTime" />
+  <title>ClassTime — Teaching Hours Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header no-print">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="" class="brand-icon" width="38" height="38" />
+        <div>
+          <h1 class="brand-title">ClassTime</h1>
+          <p class="brand-subtitle">Online English Teaching Log</p>
+        </div>
+      </div>
+      <button type="button" id="install-btn" class="btn btn-ghost btn-sm" hidden>
+        Install App
+      </button>
+    </header>
+
+    <main class="main-content">
+      <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
+      <section class="card no-print" aria-labelledby="students-heading">
+        <div class="card-header">
+          <div class="title-with-badge">
+            <h2 id="students-heading" class="card-title">Students</h2>
+            <span id="students-count-badge" class="count-badge">0</span>
+          </div>
+          <button type="button" id="toggle-new-student-btn" class="btn btn-primary btn-sm">
+            + New Student
+          </button>
+        </div>
+
+        <form id="new-student-form" class="new-student-panel" novalidate hidden>
+          <p class="panel-hint">
+            Create a student profile first, then tap <strong>+</strong> to log hours or <strong>Report</strong> to export that student's individual Excel / PDF.
+          </p>
+          <div class="student-form-grid">
+            <div class="field">
+              <label for="new-student-name" class="field-label">Student Name</label>
+              <input
+                type="text"
+                id="new-student-name"
+                class="input"
+                placeholder="e.g., Sarah Martin"
+                autocomplete="off"
+                maxlength="100"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="new-student-level" class="field-label">
+                Level / Note <span class="label-optional">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="new-student-level"
+                class="input"
+                placeholder="e.g., A2, B1, Conversation, Grammar"
+                maxlength="100"
+              />
+            </div>
+          </div>
+
+          <p id="student-form-error" class="form-error" role="alert" hidden></p>
+
+          <div class="student-form-actions">
+            <button type="button" id="cancel-new-student-btn" class="btn btn-ghost btn-sm" hidden>
+              Cancel
+            </button>
+            <button type="submit" id="save-student-btn" class="btn btn-primary btn-sm">
+              Save Student
+            </button>
+          </div>
+        </form>
+
+        <div id="student-search-wrap" class="student-search-wrap" hidden>
+          <input
+            type="search"
+            id="student-search-input"
+            class="input input-compact"
+            placeholder="Search students..."
+            aria-label="Search students"
+          />
+        </div>
+
+        <div id="students-empty" class="students-empty" hidden>
+          <p>No students added yet. Create your first student profile above to start logging lessons and exporting individual reports.</p>
+        </div>
+
+        <div id="students-list" class="students-grid" role="list"></div>
+      </section>
+
+      <!-- Filters & Individual Student Report Export -->
+      <section class="card no-print" aria-labelledby="filter-heading">
+        <div class="card-header card-header-wrap">
+          <h2 id="filter-heading" class="card-title">Filter &amp; Export Student Report</h2>
+          <div class="preset-group" role="group" aria-label="Date range presets">
+            <button type="button" class="chip" data-preset="week">This Week</button>
+            <button type="button" class="chip is-active" data-preset="month">This Month</button>
+            <button type="button" class="chip" data-preset="prev-month">Last Month</button>
+            <button type="button" class="chip" data-preset="all">All</button>
+          </div>
+        </div>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label for="filter-from" class="field-label">From Date</label>
+            <input type="date" id="filter-from" class="input" />
+          </div>
+
+          <div class="field">
+            <label for="filter-to" class="field-label">To Date</label>
+            <input type="date" id="filter-to" class="input" />
+          </div>
+
+          <div class="field field-student-filter">
+            <label for="filter-student" class="field-label">Student Name</label>
+            <input
+              type="search"
+              id="filter-student"
+              class="input"
+              placeholder="All students or filter..."
+              list="filter-student-list"
+              autocomplete="off"
+            />
+            <datalist id="filter-student-list"></datalist>
+          </div>
+        </div>
+
+        <div class="export-bar">
+          <div class="export-controls-left">
+            <div class="field export-student-field">
+              <label for="export-student" class="field-label">Export Report For</label>
+              <select id="export-student" class="input input-compact">
+                <option value="">Select a student...</option>
+              </select>
+            </div>
+
+            <div class="lang-group">
+              <span class="field-label">Report Language</span>
+              <div class="segmented" role="radiogroup" aria-label="Export report language">
+                <label class="segmented-option">
+                  <input type="radio" name="report-lang" value="fr" checked />
+                  <span>Français</span>
+                </label>
+                <label class="segmented-option">
+                  <input type="radio" name="report-lang" value="en" />
+                  <span>English</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="export-actions">
+            <button type="button" id="export-xlsx-btn" class="btn btn-secondary">
+              Export Excel (.xlsx)
+            </button>
+            <button type="button" id="export-pdf-btn" class="btn btn-outline">
+              Export PDF
+            </button>
+          </div>
+        </div>
+        <p id="export-error" class="form-error" role="alert" hidden></p>
+      </section>
+
+      <!-- Summary Card Above Sessions List -->
+      <section class="summary-card no-print" aria-label="Period summary">
+        <div class="summary-stats">
+          <div class="stat-item">
+            <span class="stat-label">Total Hours</span>
+            <strong id="summary-hours" class="stat-value stat-value-accent">0 h</strong>
+          </div>
+          <div class="stat-divider" aria-hidden="true"></div>
+          <div class="stat-item">
+            <span class="stat-label">Total Sessions</span>
+            <strong id="summary-count" class="stat-value">0</strong>
+          </div>
+        </div>
+        <div id="summary-meta" class="summary-meta"></div>
+      </section>
+
+      <!-- Sessions List / Table (Screen View) -->
+      <section class="card sessions-card no-print" aria-labelledby="sessions-heading">
+        <div class="card-header">
+          <h2 id="sessions-heading" class="card-title">Logged Sessions</h2>
+          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm" hidden>
+            Reset Filters
+          </button>
+        </div>
+
+        <div id="empty-state" class="empty-state" hidden>
+          <p id="empty-state-title" class="empty-state-title">No lessons logged yet.</p>
+          <p id="empty-state-hint" class="empty-state-hint">Add a student above, then tap + next to their name to log hours.</p>
+          <button type="button" id="show-all-btn" class="btn btn-ghost btn-sm" hidden>Show All Sessions</button>
+        </div>
+
+        <div id="table-wrap" class="table-wrap">
+          <table class="sessions-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Day</th>
+                <th scope="col">Student</th>
+                <th scope="col">Level / Note</th>
+                <th scope="col" class="num-col">Hours</th>
+                <th scope="col" class="action-col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="sessions-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Dedicated Clean Print / PDF Report Layout (Single Student) -->
+      <section id="print-report" class="print-only" aria-hidden="true"></section>
+    </main>
+
+    <footer class="app-footer no-print">
+      <span class="footer-note">Saved locally on this browser</span>
+      <div class="footer-links">
+        <button type="button" id="backup-export-btn" class="link-btn">Backup JSON</button>
+        <span aria-hidden="true">&middot;</span>
+        <button type="button" id="backup-import-btn" class="link-btn">Restore</button>
+        <input type="file" id="backup-import-input" accept="application/json,.json" hidden />
+      </div>
+    </footer>
+  </div>
+
+  <!-- Log Lesson Modal (Triggered when tapping + on a Student) -->
+  <dialog id="log-lesson-dialog" class="modal modal-wide no-print" aria-labelledby="log-lesson-title">
+    <form id="lesson-form" class="modal-body" novalidate>
+      <div class="modal-header">
+        <div class="modal-student-badge">
+          <span id="modal-student-avatar" class="student-avatar"></span>
+          <div>
+            <h3 id="log-lesson-title" class="modal-title">Log Lesson</h3>
+            <p id="modal-student-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <button type="button" id="close-lesson-modal-btn" class="icon-close-btn" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-fields">
+        <div class="field">
+          <div class="label-row">
+            <label for="entry-date" class="field-label">Date</label>
+            <span id="entry-weekday" class="weekday-pill" aria-live="polite"></span>
+          </div>
+          <input type="date" id="entry-date" class="input" required />
+        </div>
+
+        <div class="field">
+          <label for="entry-hours" class="field-label">Duration / Hours</label>
+          <div class="quick-hours" role="group" aria-label="Quick hours">
+            <button type="button" class="chip chip-lg" data-hours="0.5">0.5 h</button>
+            <button type="button" class="chip chip-lg" data-hours="1">1 h</button>
+            <button type="button" class="chip chip-lg" data-hours="1.5">1.5 h</button>
+            <button type="button" class="chip chip-lg" data-hours="2">2 h</button>
+          </div>
+          <input
+            type="text"
+            id="entry-hours"
+            class="input"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="Or enter hours (e.g., 0.75, 1.5)"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="entry-level" class="field-label">
+            Level / Lesson Note <span class="label-optional">(optional)</span>
+          </label>
+          <input
+            type="text"
+            id="entry-level"
+            class="input"
+            placeholder="e.g., A2, B1, Conversation, Grammar"
+            maxlength="100"
+          />
+        </div>
+      </div>
+
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+
+      <div class="modal-actions">
+        <button type="button" id="cancel-lesson-btn" class="btn btn-ghost">Cancel</button>
+        <button type="submit" id="save-lesson-btn" class="btn btn-primary">Save Hours</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Per-Student Report Export Modal (Triggered when tapping Report on a Student Card) -->
+  <dialog id="student-report-dialog" class="modal modal-wide no-print" aria-labelledby="student-report-title">
+    <div class="modal-body">
+      <div class="modal-header">
+        <div class="modal-student-badge">
+          <span id="report-student-avatar" class="student-avatar"></span>
+          <div>
+            <h3 id="student-report-title" class="modal-title">Student Report</h3>
+            <p id="report-student-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <button type="button" id="close-report-modal-btn" class="icon-close-btn" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-fields">
+        <div class="preset-group" role="group" aria-label="Student report date presets">
+          <button type="button" class="chip report-preset-chip" data-report-preset="week">This Week</button>
+          <button type="button" class="chip report-preset-chip" data-report-preset="month">This Month</button>
+          <button type="button" class="chip report-preset-chip" data-report-preset="prev-month">Last Month</button>
+          <button type="button" class="chip report-preset-chip" data-report-preset="all">All</button>
+        </div>
+
+        <div class="student-form-grid">
+          <div class="field">
+            <label for="report-from" class="field-label">From Date</label>
+            <input type="date" id="report-from" class="input" />
+          </div>
+          <div class="field">
+            <label for="report-to" class="field-label">To Date</label>
+            <input type="date" id="report-to" class="input" />
+          </div>
+        </div>
+
+        <div class="report-preview-box">
+          <div>
+            <span class="report-preview-label">Hours</span>
+            <strong id="report-preview-hours" class="report-preview-value">0 h</strong>
+          </div>
+          <div>
+            <span class="report-preview-label">Sessions</span>
+            <strong id="report-preview-count" class="report-preview-value">0</strong>
+          </div>
+        </div>
+
+        <div class="lang-group">
+          <span class="field-label">Report Language</span>
+          <div class="segmented" role="radiogroup" aria-label="Student report export language">
+            <label class="segmented-option">
+              <input type="radio" name="modal-report-lang" value="fr" checked />
+              <span>Français</span>
+            </label>
+            <label class="segmented-option">
+              <input type="radio" name="modal-report-lang" value="en" />
+              <span>English</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions modal-export-actions">
+        <button type="button" id="modal-export-xlsx-btn" class="btn btn-secondary">
+          Export Excel (.xlsx)
+        </button>
+        <button type="button" id="modal-export-pdf-btn" class="btn btn-outline">
+          Export PDF
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Edit Student Profile Modal -->
+  <dialog id="edit-student-dialog" class="modal no-print" aria-labelledby="edit-student-title">
+    <form id="edit-student-form" class="modal-body" novalidate>
+      <div class="modal-header">
+        <h3 id="edit-student-title" class="modal-title">Edit Student</h3>
+        <button type="button" id="close-edit-student-btn" class="icon-close-btn" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-fields">
+        <div class="field">
+          <label for="edit-student-name" class="field-label">Student Name</label>
+          <input type="text" id="edit-student-name" class="input" maxlength="100" required />
+        </div>
+        <div class="field">
+          <label for="edit-student-level" class="field-label">
+            Level / Note <span class="label-optional">(optional)</span>
+          </label>
+          <input
+            type="text"
+            id="edit-student-level"
+            class="input"
+            placeholder="e.g., A2, B1, Conversation"
+            maxlength="100"
+          />
+        </div>
+      </div>
+
+      <p id="edit-student-error" class="form-error" role="alert" hidden></p>
+
+      <div class="modal-actions modal-actions-split">
+        <button type="button" id="remove-student-btn" class="btn btn-ghost-danger btn-sm">
+          Remove Student
+        </button>
+        <div class="modal-actions-right">
+          <button type="button" id="cancel-edit-student-btn" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Lightweight Delete Session Confirmation Modal -->
+  <dialog id="delete-dialog" class="modal no-print" aria-labelledby="delete-dialog-title">
+    <div class="modal-body">
+      <h3 id="delete-dialog-title" class="modal-title">Delete Session?</h3>
+      <p id="delete-dialog-desc" class="modal-desc"></p>
+      <div class="modal-actions">
+        <button type="button" id="cancel-delete-btn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="confirm-delete-btn" class="btn btn-danger">Delete</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>
+
+  <script src="./xlsx-export.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

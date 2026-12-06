@@ -7,7 +7,7 @@ function formatHoursLabel(value) {
   return `${rounded} h`;
 }
 
-export function createPdfReportBlob(report, theme, profile = {}) {
+export function createPdfReportBlob(report, theme) {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -21,12 +21,10 @@ export function createPdfReportBlob(report, theme, profile = {}) {
   const contentWidth = pageWidth - margin * 2;
   const colon = report.lang === 'fr' ? ' : ' : ': ';
   const isSummary = report.mode === 'summary';
-  const teacherName = String(profile.teacherName || '').trim();
-  const teacherNote = String(profile.teacherNote || '').trim();
 
   // 1. Header Banner in active Theme Color
   const headerY = 14;
-  const headerH = teacherName ? 33 : 29;
+  const headerH = 29;
   doc.setFillColor(...theme.darkRgb);
   doc.roundedRect(margin, headerY, contentWidth, headerH, 3, 3, 'F');
 
@@ -45,22 +43,14 @@ export function createPdfReportBlob(report, theme, profile = {}) {
   doc.setFontSize(14);
   doc.setTextColor(...theme.onDarkRgb);
   const titleLines = doc.splitTextToSize(report.title, contentWidth - 36);
-  doc.text(titleLines[0] || report.title, margin + 8, headerY + 11.2);
+  doc.text(titleLines[0] || report.title, margin + 8, headerY + 11.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
   doc.setTextColor(...theme.softRgb);
   const subtitleText = `${report.periodLabel}${colon}${report.periodText}   |   ${report.generatedText}`;
   const subtitleLines = doc.splitTextToSize(subtitleText, contentWidth - 14);
-  doc.text(subtitleLines[0] || subtitleText, margin + 8, headerY + 19);
-
-  if (teacherName) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...theme.onDarkRgb);
-    const teacherLine = teacherNote ? `${teacherName}  ·  ${teacherNote}` : teacherName;
-    doc.text(doc.splitTextToSize(teacherLine, contentWidth - 16)[0] || teacherLine, margin + 8, headerY + 26.5);
-  }
+  doc.text(subtitleLines[0] || subtitleText, margin + 8, headerY + 19.5);
 
   // 2. Summary & Info Cards Row
   const cardsY = headerY + headerH + 6;
@@ -69,7 +59,6 @@ export function createPdfReportBlob(report, theme, profile = {}) {
   const gap = 4;
   const infoW = contentWidth - kpiW * 2 - gap * 2;
 
-  // Primary Info Card (Student or Active Students Count)
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.3);
@@ -153,8 +142,8 @@ export function createPdfReportBlob(report, theme, profile = {}) {
           r.date,
           r.day,
           r.student,
-          r.noteText || r.level || '—',
-          r.status && r.status !== 'completed' ? `0 h (${r.statusLabel})` : formatHoursLabel(r.hours)
+          r.level || '—',
+          formatHoursLabel(r.hours)
         ]);
 
     const columnStyles = isSummary
@@ -164,9 +153,9 @@ export function createPdfReportBlob(report, theme, profile = {}) {
           4: { halign: 'right', fontStyle: 'bold', cellWidth: 24 }
         }
       : {
-          0: { cellWidth: 24 },
-          1: { cellWidth: 25 },
-          4: { halign: 'right', fontStyle: 'bold', cellWidth: 26 }
+          0: { cellWidth: 25 },
+          1: { cellWidth: 27 },
+          4: { halign: 'right', fontStyle: 'bold', cellWidth: 22 }
         };
 
     autoTable(doc, {
@@ -224,10 +213,6 @@ export function createPdfReportBlob(report, theme, profile = {}) {
 
   // 4. Page Footer across all pages
   const totalPages = doc.getNumberOfPages();
-  const footerLeft = teacherNote && !teacherName
-    ? `ClassTime  ·  ${teacherNote}`
-    : `ClassTime  ·  ${report.generatedText}`;
-
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     doc.setDrawColor(226, 232, 240);
@@ -237,19 +222,19 @@ export function createPdfReportBlob(report, theme, profile = {}) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
-    doc.text(footerLeft, margin, pageHeight - 8);
+    doc.text(`ClassTime  ·  ${report.generatedText}`, margin, pageHeight - 8);
     doc.text(`Page ${i} / ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: 'right' });
   }
 
   return doc.output('blob');
 }
 
-export function downloadPdfReport(report, filename, theme, profile = {}) {
-  const pdfBlob = createPdfReportBlob(report, theme, profile);
+export function downloadPdfReport(report, filename, theme) {
+  const pdfBlob = createPdfReportBlob(report, theme);
   downloadBlob(pdfBlob, filename);
 }
 
-export function sharePdfReport(report, filename, theme, profile = {}) {
-  const pdfBlob = createPdfReportBlob(report, theme, profile);
+export function sharePdfReport(report, filename, theme) {
+  const pdfBlob = createPdfReportBlob(report, theme);
   return shareFileBlob(pdfBlob, filename, report.title);
 }

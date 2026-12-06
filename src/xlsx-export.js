@@ -228,8 +228,7 @@ const encoder = new TextEncoder();
       const c0 = isSummary ? row.student : row.date;
       const c1 = isSummary ? (row.level || '') : row.day;
       const c2 = isSummary ? String(row.sessionsCount) : row.student;
-      const c3 = isSummary ? row.shareText : (row.noteText || row.level || '');
-      const taughtHours = (!isSummary && row.status && row.status !== 'completed') ? 0 : row.hours;
+      const c3 = isSummary ? row.shareText : (row.level || '');
 
       rowsXml.push(
         `<row r="${r}" ht="20" customHeight="1">` +
@@ -237,7 +236,7 @@ const encoder = new TextEncoder();
         inlineStrCell(`B${r}`, textStyle, c1) +
         inlineStrCell(`C${r}`, textStyle, c2) +
         inlineStrCell(`D${r}`, textStyle, c3) +
-        numberCell(`E${r}`, numStyle, taughtHours) +
+        numberCell(`E${r}`, numStyle, row.hours) +
         `</row>`
       );
     });

@@ -27,7 +27,6 @@ create table if not exists public.sessions (
   student_name text not null check (char_length(trim(student_name)) > 0 and char_length(student_name) <= 100),
   level text not null default '' check (char_length(level) <= 100),
   hours numeric(6, 2) not null check (hours > 0 and hours <= 500),
-  status text not null default 'completed' check (status in ('completed', 'absent', 'cancelled')),
   created_at timestamptz not null default now()
 );
 

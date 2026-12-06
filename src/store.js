@@ -1,11 +1,5 @@
 import { getSupabase } from './supabase.js';
 
-export const VALID_SESSION_STATUSES = ['completed', 'absent', 'cancelled'];
-
-function normalizeStatus(status) {
-  return VALID_SESSION_STATUSES.includes(status) ? status : 'completed';
-}
-
 function isValidIsoDateString(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
   const [y, m, d] = iso.split('-').map(Number);
@@ -53,7 +47,6 @@ function mapSessionRow(row) {
     student: row.student_name,
     level: row.level || '',
     hours: Number(row.hours),
-    status: normalizeStatus(row.status),
     createdAt: row.created_at
   };
 }
@@ -73,7 +66,7 @@ export async function fetchCloudData() {
       .order('name', { ascending: true }),
     supabase
       .from('sessions')
-      .select('id, student_id, date, student_name, level, hours, status, created_at')
+      .select('id, student_id, date, student_name, level, hours, created_at')
       .order('date', { ascending: false })
       .order('created_at', { ascending: false })
   ]);
@@ -153,7 +146,7 @@ export async function deleteStudentRecord(userId, studentId) {
   if (error) throw error;
 }
 
-export async function createSessionRecord(userId, { studentId, date, student, level, hours, status }) {
+export async function createSessionRecord(userId, { studentId, date, student, level, hours }) {
   const supabase = requireClient();
   const { data, error } = await supabase
     .from('sessions')
@@ -163,29 +156,27 @@ export async function createSessionRecord(userId, { studentId, date, student, le
       date,
       student_name: student,
       level,
-      hours,
-      status: normalizeStatus(status)
+      hours
     })
-    .select('id, student_id, date, student_name, level, hours, status, created_at')
+    .select('id, student_id, date, student_name, level, hours, created_at')
     .single();
 
   if (error) throw error;
   return mapSessionRow(data);
 }
 
-export async function updateSessionRecord(userId, sessionId, { date, level, hours, status }) {
+export async function updateSessionRecord(userId, sessionId, { date, level, hours }) {
   const supabase = requireClient();
   const { data, error } = await supabase
     .from('sessions')
     .update({
       date,
       level,
-      hours,
-      status: normalizeStatus(status)
+      hours
     })
     .eq('id', sessionId)
     .eq('user_id', userId)
-    .select('id, student_id, date, student_name, level, hours, status, created_at')
+    .select('id, student_id, date, student_name, level, hours, created_at')
     .single();
 
   if (error) throw error;
@@ -288,7 +279,6 @@ export async function importRecordsToCloud(
       student_name: cleanName,
       level: String(item.level || '').trim().slice(0, 100),
       hours: cleanHours,
-      status: normalizeStatus(item.status),
       ...(item.createdAt ? { created_at: item.createdAt } : {})
     });
   }

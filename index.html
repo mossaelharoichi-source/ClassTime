@@ -133,9 +133,6 @@
               />
             </label>
           </div>
-          <button type="button" id="open-settings-btn" class="btn btn-ghost btn-sm" data-i18n="reportProfileBtn">
-            Report Settings
-          </button>
         </div>
       </section>
       <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
@@ -289,39 +286,65 @@
         <p id="export-error" class="form-error" role="alert" hidden></p>
       </section>
 
-      <!-- Summary Card Above Sessions List -->
-      <section class="summary-card no-print" aria-label="Period summary">
-        <div class="summary-top-row">
-          <div class="summary-stats">
-            <div class="stat-item">
-              <span class="stat-label" data-i18n="totalHoursLabel">Taught Hours</span>
-              <strong id="summary-hours" class="stat-value stat-value-accent">0 h</strong>
-            </div>
-            <div class="stat-divider" aria-hidden="true"></div>
-            <div class="stat-item">
-              <span class="stat-label" data-i18n="totalSessionsLabel">Sessions</span>
-              <strong id="summary-count" class="stat-value">0</strong>
-            </div>
-            <div class="stat-divider" aria-hidden="true"></div>
-            <div class="stat-item">
-              <span class="stat-label" data-i18n="thisWeekLabel">This Week</span>
-              <strong id="summary-week-hours" class="stat-value stat-value-sm">0 h</strong>
-            </div>
-          </div>
-          <div class="summary-right">
-            <div id="summary-meta" class="summary-meta"></div>
-            <button type="button" id="summary-goal-btn" class="summary-goal-btn" data-i18n="editGoal">
-              Set goal
-            </button>
-          </div>
+      <!-- Professional Dashboard KPIs & Schedule Analytics -->
+      <section class="dashboard-section no-print" aria-label="Dashboard overview">
+        <div class="kpi-grid">
+          <article class="kpi-card kpi-card-primary">
+            <span class="kpi-label" data-i18n="kpiTodayLabel">Today</span>
+            <strong id="kpi-today-hours" class="kpi-value">0 h</strong>
+            <span id="kpi-today-sub" class="kpi-sub">0 sessions</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiWeekLabel">This Week</span>
+            <strong id="kpi-week-hours" class="kpi-value">0 h</strong>
+            <span id="kpi-week-sub" class="kpi-sub">0 sessions</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiMonthLabel">This Month</span>
+            <strong id="kpi-month-hours" class="kpi-value">0 h</strong>
+            <span id="kpi-month-sub" class="kpi-sub">0 sessions</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiPeriodLabel">Selected Period</span>
+            <strong id="kpi-period-hours" class="kpi-value">0 h</strong>
+            <span id="kpi-period-sub" class="kpi-sub">0 sessions</span>
+          </article>
         </div>
-        <div id="goal-progress-wrap" class="goal-progress-wrap" hidden>
-          <div class="goal-progress-header">
-            <span data-i18n="goalLabel">Monthly Goal</span>
-            <strong id="goal-progress-text">0 / 40 h (0%)</strong>
+
+        <div class="card analytics-card">
+          <div class="card-header card-header-wrap">
+            <h2 class="card-title" data-i18n="analyticsHeading">Schedule Analytics</h2>
+            <span id="summary-meta" class="analytics-period-pill"></span>
           </div>
-          <div class="goal-progress-track">
-            <div id="goal-progress-fill" class="goal-progress-fill" style="width: 0%"></div>
+
+          <div class="insight-pills">
+            <div class="insight-pill">
+              <span class="insight-pill-label" data-i18n="insightDailyAvg">Avg / Teaching Day</span>
+              <strong id="insight-daily-avg" class="insight-pill-value">0 h</strong>
+            </div>
+            <div class="insight-pill">
+              <span class="insight-pill-label" data-i18n="insightPeakDay">Busiest Day</span>
+              <strong id="insight-peak-day" class="insight-pill-value">—</strong>
+            </div>
+            <div class="insight-pill">
+              <span class="insight-pill-label" data-i18n="insightAvgSession">Avg / Session</span>
+              <strong id="insight-avg-session" class="insight-pill-value">0 h</strong>
+            </div>
+          </div>
+
+          <div class="analytics-grid">
+            <div class="analytics-panel">
+              <h3 class="analytics-panel-title" data-i18n="weekdayChartTitle">Hours by Day of Week</h3>
+              <div id="weekday-chart" class="weekday-chart" role="img" aria-label="Hours taught by day of week"></div>
+            </div>
+
+            <div class="analytics-panel">
+              <h3 class="analytics-panel-title" data-i18n="topStudentsTitle">Top Students Breakdown</h3>
+              <div id="analytics-students-list" class="student-bars"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -437,24 +460,6 @@
             placeholder="e.g., A2, B1, Conversation, Grammar"
             maxlength="100"
           />
-        </div>
-
-        <div class="field">
-          <span class="field-label" data-i18n="statusLabel">Lesson Status</span>
-          <div class="segmented status-segmented" role="radiogroup" aria-label="Lesson status">
-            <label class="segmented-option">
-              <input type="radio" name="entry-status" value="completed" checked />
-              <span data-i18n="statusCompleted">Completed</span>
-            </label>
-            <label class="segmented-option">
-              <input type="radio" name="entry-status" value="absent" />
-              <span data-i18n="statusAbsent">Absent</span>
-            </label>
-            <label class="segmented-option">
-              <input type="radio" name="entry-status" value="cancelled" />
-              <span data-i18n="statusCancelled">Cancelled</span>
-            </label>
-          </div>
         </div>
       </div>
 
@@ -605,59 +610,6 @@
         <button type="button" id="confirm-delete-btn" class="btn btn-danger" data-i18n="deleteBtn">Delete</button>
       </div>
     </div>
-  </dialog>
-
-  <!-- Report Header & Monthly Goal Settings Modal -->
-  <dialog id="settings-dialog" class="modal modal-wide no-print" aria-labelledby="settings-title">
-    <form id="settings-form" class="modal-body" novalidate>
-      <div class="modal-header">
-        <h3 id="settings-title" class="modal-title" data-i18n="reportSettingsTitle">Report &amp; Goal Settings</h3>
-        <button type="button" id="close-settings-btn" class="icon-close-btn" aria-label="Close">
-          &times;
-        </button>
-      </div>
-
-      <div class="modal-fields">
-        <div class="field">
-          <label for="setting-teacher-name" class="field-label" data-i18n="teacherNameLabel">Teacher / Academy Name</label>
-          <input
-            type="text"
-            id="setting-teacher-name"
-            class="input"
-            maxlength="80"
-            placeholder="Shown on PDF header (optional)"
-            data-i18n-placeholder="teacherNamePh"
-          />
-        </div>
-        <div class="field">
-          <label for="setting-teacher-note" class="field-label" data-i18n="teacherNoteLabel">Header / Footer Contact Note</label>
-          <input
-            type="text"
-            id="setting-teacher-note"
-            class="input"
-            maxlength="120"
-            placeholder="e.g., email, phone, or school note (optional)"
-            data-i18n-placeholder="teacherNotePh"
-          />
-        </div>
-        <div class="field">
-          <label for="setting-monthly-goal" class="field-label" data-i18n="monthlyGoalLabel">Monthly Hours Goal</label>
-          <input
-            type="text"
-            id="setting-monthly-goal"
-            class="input"
-            inputmode="decimal"
-            placeholder="e.g., 40 (leave blank to hide)"
-            data-i18n-placeholder="monthlyGoalPh"
-          />
-        </div>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" id="cancel-settings-btn" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
-        <button type="submit" id="save-settings-btn" class="btn btn-primary" data-i18n="save">Save</button>
-      </div>
-    </form>
   </dialog>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>

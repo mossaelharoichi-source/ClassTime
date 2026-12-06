@@ -42,7 +42,6 @@ import {
   isTempId
 } from './offline-queue.js';
 
-const PROFILE_STORAGE_KEY = 'classtime_profile_v1';
 const ALL_STUDENTS_EXPORT_VALUE = '__ALL__';
 
 const WEEKDAYS = {
@@ -68,7 +67,6 @@ const REPORT_I18N = {
     toDate: "Jusqu'au",
     rangeJoin: 'au',
     empty: 'Aucune séance enregistrée sur cette période.',
-    statusLabels: { completed: '', absent: 'Absent', cancelled: 'Annulée' },
     filePrefix: 'rapport',
     summaryFilePrefix: 'resume-etudiants',
     formatDate: (iso) => {
@@ -93,7 +91,6 @@ const REPORT_I18N = {
     toDate: 'To',
     rangeJoin: 'to',
     empty: 'No sessions recorded in this period.',
-    statusLabels: { completed: '', absent: 'Absent', cancelled: 'Cancelled' },
     filePrefix: 'teaching-hours',
     summaryFilePrefix: 'all-students-summary',
     formatDate: (iso) => iso
@@ -127,7 +124,6 @@ const themeSwatchesEl = document.getElementById('theme-swatches');
 const themeCustomWrap = document.getElementById('theme-custom-wrap');
 const customThemeInput = document.getElementById('custom-theme-input');
 const themeActiveLabel = document.getElementById('theme-active-label');
-const openSettingsBtn = document.getElementById('open-settings-btn');
 
 // DOM References — Students Roster
 const studentsCountBadge = document.getElementById('students-count-badge');
@@ -158,7 +154,6 @@ const entryPrevMonthBtn = document.getElementById('entry-prev-month-btn');
 const entryWeekday = document.getElementById('entry-weekday');
 const entryHours = document.getElementById('entry-hours');
 const entryLevel = document.getElementById('entry-level');
-const entryStatusRadios = Array.from(document.querySelectorAll('input[name="entry-status"]'));
 const quickHoursBtns = Array.from(document.querySelectorAll('.quick-hours .chip'));
 const lessonCreatedMeta = document.getElementById('lesson-created-meta');
 const lessonDangerZone = document.getElementById('lesson-danger-zone');
@@ -192,17 +187,7 @@ const cancelEditStudentBtn = document.getElementById('cancel-edit-student-btn');
 const removeStudentBtn = document.getElementById('remove-student-btn');
 const saveStudentEditBtn = editStudentForm.querySelector('button[type="submit"]');
 
-// DOM References — Report & Goal Settings Modal
-const settingsDialog = document.getElementById('settings-dialog');
-const settingsForm = document.getElementById('settings-form');
-const settingTeacherName = document.getElementById('setting-teacher-name');
-const settingTeacherNote = document.getElementById('setting-teacher-note');
-const settingMonthlyGoal = document.getElementById('setting-monthly-goal');
-const closeSettingsBtn = document.getElementById('close-settings-btn');
-const cancelSettingsBtn = document.getElementById('cancel-settings-btn');
-const saveSettingsBtn = document.getElementById('save-settings-btn');
-
-// DOM References — Filters, Summary, Table, Print
+// DOM References — Filters, Dashboard Analytics, Table, Print
 const presetBtns = Array.from(document.querySelectorAll('.preset-group .chip:not(.report-preset-chip)'));
 const filterFrom = document.getElementById('filter-from');
 const filterTo = document.getElementById('filter-to');
@@ -213,14 +198,20 @@ const exportError = document.getElementById('export-error');
 const resetFiltersBtn = document.getElementById('reset-filters-btn');
 const showAllBtn = document.getElementById('show-all-btn');
 
-const summaryHours = document.getElementById('summary-hours');
-const summaryCount = document.getElementById('summary-count');
-const summaryWeekHours = document.getElementById('summary-week-hours');
+const kpiTodayHours = document.getElementById('kpi-today-hours');
+const kpiTodaySub = document.getElementById('kpi-today-sub');
+const kpiWeekHours = document.getElementById('kpi-week-hours');
+const kpiWeekSub = document.getElementById('kpi-week-sub');
+const kpiMonthHours = document.getElementById('kpi-month-hours');
+const kpiMonthSub = document.getElementById('kpi-month-sub');
+const kpiPeriodHours = document.getElementById('kpi-period-hours');
+const kpiPeriodSub = document.getElementById('kpi-period-sub');
 const summaryMeta = document.getElementById('summary-meta');
-const summaryGoalBtn = document.getElementById('summary-goal-btn');
-const goalProgressWrap = document.getElementById('goal-progress-wrap');
-const goalProgressText = document.getElementById('goal-progress-text');
-const goalProgressFill = document.getElementById('goal-progress-fill');
+const insightDailyAvg = document.getElementById('insight-daily-avg');
+const insightPeakDay = document.getElementById('insight-peak-day');
+const insightAvgSession = document.getElementById('insight-avg-session');
+const weekdayChartEl = document.getElementById('weekday-chart');
+const analyticsStudentsListEl = document.getElementById('analytics-students-list');
 
 const emptyState = document.getElementById('empty-state');
 const emptyStateTitle = document.getElementById('empty-state-title');
@@ -264,33 +255,9 @@ let themeSelection = loadSavedThemeSelection();
 let currentTheme = applyThemeToDocument(themeSelection);
 let currentUiLang = loadSavedUiLang();
 let uiDict = applyUiLang(currentUiLang);
-let teacherProfile = loadSavedProfile();
 const themeSwatchButtons = [];
 
-function loadSavedProfile() {
-  try {
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (!raw) return { teacherName: '', teacherNote: '', monthlyGoal: 0 };
-    const parsed = JSON.parse(raw);
-    return {
-      teacherName: String(parsed?.teacherName || '').trim(),
-      teacherNote: String(parsed?.teacherNote || '').trim(),
-      monthlyGoal: Number(parsed?.monthlyGoal) > 0 ? Number(parsed.monthlyGoal) : 0
-    };
-  } catch {
-    return { teacherName: '', teacherNote: '', monthlyGoal: 0 };
-  }
-}
-
-function saveProfile(profile) {
-  try {
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-  } catch {
-    // Ignore storage restriction errors
-  }
-}
-
-function syncProfileToCloud() {
+function syncPrefsToCloud() {
   if (!currentUser) return;
   const supabase = getSupabase();
   if (!supabase) return;
@@ -298,7 +265,6 @@ function syncProfileToCloud() {
     .updateUser({
       data: {
         classtime_theme: themeSelection,
-        classtime_profile: teacherProfile,
         classtime_ui_lang: currentUiLang
       }
     })
@@ -356,13 +322,9 @@ function formatHours(value) {
   return String(rounded);
 }
 
-function isCompletedSession(s) {
-  return !s.status || s.status === 'completed';
-}
-
-function sumTaughtHours(list) {
+function sumHours(list) {
   const totalHundredths = list.reduce(
-    (acc, item) => acc + (isCompletedSession(item) ? Math.round(Number(item.hours) * 100) : 0),
+    (acc, item) => acc + Math.round(Number(item.hours) * 100),
     0
   );
   return totalHundredths / 100;
@@ -416,7 +378,7 @@ function setUiLanguage(lang, { syncCloud = true } = {}) {
   });
   updateSyncStatusText();
   render();
-  if (syncCloud) syncProfileToCloud();
+  if (syncCloud) syncPrefsToCloud();
 }
 
 function updateThemePickerUI() {
@@ -439,7 +401,7 @@ function selectTheme(nextSelection, { syncCloud = true } = {}) {
   currentTheme = applyThemeToDocument(themeSelection);
   saveThemeSelection(themeSelection);
   updateThemePickerUI();
-  if (syncCloud) syncProfileToCloud();
+  if (syncCloud) syncPrefsToCloud();
 }
 
 function initThemePicker() {
@@ -559,14 +521,6 @@ async function enterSignedInState(user) {
   if (meta.classtime_theme && typeof meta.classtime_theme === 'object') {
     selectTheme(meta.classtime_theme, { syncCloud: false });
   }
-  if (meta.classtime_profile && typeof meta.classtime_profile === 'object') {
-    teacherProfile = {
-      teacherName: String(meta.classtime_profile.teacherName || '').trim(),
-      teacherNote: String(meta.classtime_profile.teacherNote || '').trim(),
-      monthlyGoal: Number(meta.classtime_profile.monthlyGoal) > 0 ? Number(meta.classtime_profile.monthlyGoal) : 0
-    };
-    saveProfile(teacherProfile);
-  }
   if (meta.classtime_ui_lang) {
     setUiLanguage(meta.classtime_ui_lang, { syncCloud: false });
   }
@@ -594,7 +548,6 @@ function enterSignedOutState() {
   closeDialog(logLessonDialog);
   closeDialog(studentReportDialog);
   closeDialog(editStudentDialog);
-  closeDialog(settingsDialog);
   closeDialog(deleteDialog);
   authRemember.checked = getStaySignedInPreference();
   setAuthMode('signin');
@@ -857,9 +810,7 @@ function renderStudents() {
     if (to && s.date > to) continue;
     const key = s.studentId || s.student.trim().toLowerCase();
     const entry = statsByKey.get(key) || { hundredths: 0, count: 0 };
-    if (isCompletedSession(s)) {
-      entry.hundredths += Math.round(Number(s.hours) * 100);
-    }
+    entry.hundredths += Math.round(Number(s.hours) * 100);
     entry.count += 1;
     statsByKey.set(key, entry);
   }
@@ -963,7 +914,7 @@ function renderStudents() {
   }
 }
 
-// Render Sessions & Summary
+// Render Dashboard Analytics & Sessions
 function buildPeriodLabel(lang, from, to) {
   const t = REPORT_I18N[lang] || REPORT_I18N.fr;
   if (from && to) return `${t.formatDate(from)} ${t.rangeJoin} ${t.formatDate(to)}`;
@@ -972,18 +923,159 @@ function buildPeriodLabel(lang, from, to) {
   return t.allDates;
 }
 
-function renderGoalProgress() {
-  const goal = Number(teacherProfile.monthlyGoal);
-  if (!goal || goal <= 0) {
-    goalProgressWrap.hidden = true;
+function formatSessionsSub(hoursCount, sessionsCount, extra = '') {
+  const word = sessionsCount === 1 ? uiDict.sessionWord : uiDict.sessionsWord;
+  return extra ? `${sessionsCount} ${word} · ${extra}` : `${sessionsCount} ${word}`;
+}
+
+function renderDashboard(filtered) {
+  const todayIso = getTodayIso();
+  const todayList = getSessionsInRange(todayIso, todayIso, 'asc');
+  const todayHours = sumHours(todayList);
+  kpiTodayHours.textContent = `${formatHours(todayHours)} h`;
+  kpiTodaySub.textContent = formatSessionsSub(todayHours, todayList.length, todayIso);
+
+  const weekRange = getWeekRange();
+  const weekList = getSessionsInRange(weekRange.from, weekRange.to, 'asc');
+  const weekHours = sumHours(weekList);
+  kpiWeekHours.textContent = `${formatHours(weekHours)} h`;
+  kpiWeekSub.textContent = formatSessionsSub(weekHours, weekList.length);
+
+  const monthList = getSessionsInRange(getMonthStartIso(), todayIso, 'asc');
+  const monthHours = sumHours(monthList);
+  kpiMonthHours.textContent = `${formatHours(monthHours)} h`;
+  kpiMonthSub.textContent = formatSessionsSub(monthHours, monthList.length);
+
+  const periodHours = sumHours(filtered);
+  const byStudent = new Map();
+  const byDate = new Map();
+  const weekdayHundredths = [0, 0, 0, 0, 0, 0, 0]; // Mon..Sun
+
+  for (const s of filtered) {
+    const hCents = Math.round(Number(s.hours) * 100);
+    byDate.set(s.date, (byDate.get(s.date) || 0) + hCents);
+
+    const dt = parseIsoDate(s.date);
+    if (dt) {
+      const monIdx = (dt.getDay() + 6) % 7;
+      weekdayHundredths[monIdx] += hCents;
+    }
+
+    const stuKey = s.student.trim().toLowerCase();
+    const prev = byStudent.get(stuKey) || { name: s.student.trim(), hundredths: 0, count: 0 };
+    prev.hundredths += hCents;
+    prev.count += 1;
+    byStudent.set(stuKey, prev);
+  }
+
+  kpiPeriodHours.textContent = `${formatHours(periodHours)} h`;
+  kpiPeriodSub.textContent = formatSessionsSub(
+    periodHours,
+    filtered.length,
+    `${byStudent.size} ${uiDict.studentsWord}`
+  );
+
+  // Insights
+  const activeDays = byDate.size;
+  insightDailyAvg.textContent = activeDays > 0 ? `${formatHours(periodHours / activeDays)} h` : '0 h';
+  insightAvgSession.textContent = filtered.length > 0 ? `${formatHours(periodHours / filtered.length)} h` : '0 h';
+
+  let peakDate = '';
+  let peakCents = 0;
+  for (const [d, cents] of byDate.entries()) {
+    if (cents > peakCents) {
+      peakCents = cents;
+      peakDate = d;
+    }
+  }
+  insightPeakDay.textContent = peakDate ? `${peakDate} (${formatHours(peakCents / 100)} h)` : '—';
+
+  // Weekday Chart (Mon..Sun)
+  const todayDt = parseIsoDate(todayIso);
+  const todayMonIdx = todayDt ? (todayDt.getDay() + 6) % 7 : -1;
+  const maxWeekdayCents = Math.max(...weekdayHundredths, 0);
+  const weekdayLabels = uiDict.weekdaysShort || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  weekdayChartEl.innerHTML = '';
+  weekdayLabels.forEach((label, idx) => {
+    const cents = weekdayHundredths[idx];
+    const hrs = cents / 100;
+    const col = document.createElement('div');
+    col.className = 'weekday-col';
+    if (idx === todayMonIdx) col.classList.add('is-today');
+    if (cents === 0) col.classList.add('is-zero');
+
+    const valEl = document.createElement('span');
+    valEl.className = 'weekday-val';
+    valEl.textContent = cents > 0 ? `${formatHours(hrs)}h` : '';
+
+    const track = document.createElement('div');
+    track.className = 'weekday-track';
+    const bar = document.createElement('div');
+    bar.className = 'weekday-bar';
+    const pct = maxWeekdayCents > 0 && cents > 0
+      ? Math.max(8, Math.round((cents / maxWeekdayCents) * 100))
+      : 0;
+    bar.style.height = `${pct}%`;
+    track.appendChild(bar);
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'weekday-name';
+    nameEl.textContent = label;
+
+    col.append(valEl, track, nameEl);
+    weekdayChartEl.appendChild(col);
+  });
+
+  // Top Students Horizontal Breakdown
+  analyticsStudentsListEl.innerHTML = '';
+  const rankedStudents = Array.from(byStudent.values())
+    .sort((a, b) => b.hundredths - a.hundredths)
+    .slice(0, 6);
+
+  if (rankedStudents.length === 0) {
+    const emptyNote = document.createElement('p');
+    emptyNote.className = 'analytics-empty-note';
+    emptyNote.textContent = uiDict.analyticsEmpty;
+    analyticsStudentsListEl.appendChild(emptyNote);
     return;
   }
 
-  const monthHours = sumTaughtHours(getSessionsInRange(getMonthStartIso(), getTodayIso(), 'asc'));
-  const pct = Math.min(100, Math.round((monthHours / goal) * 100));
-  goalProgressText.textContent = `${formatHours(monthHours)} / ${formatHours(goal)} h (${pct}%)`;
-  goalProgressFill.style.width = `${pct}%`;
-  goalProgressWrap.hidden = false;
+  const maxStuCents = rankedStudents[0].hundredths || 1;
+  const totalPeriodCents = Math.max(1, Math.round(periodHours * 100));
+
+  for (const item of rankedStudents) {
+    const rowBtn = document.createElement('button');
+    rowBtn.type = 'button';
+    rowBtn.className = 'student-bar-row';
+    rowBtn.addEventListener('click', () => {
+      const currentlyFiltered = filterStudent.value.trim().toLowerCase() === item.name.toLowerCase();
+      filterStudent.value = currentlyFiltered ? '' : item.name;
+      render();
+    });
+
+    const top = document.createElement('div');
+    top.className = 'student-bar-top';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'student-bar-name';
+    nameSpan.textContent = item.name;
+
+    const sharePct = Math.round((item.hundredths / totalPeriodCents) * 100);
+    const metricsSpan = document.createElement('span');
+    metricsSpan.className = 'student-bar-metrics';
+    metricsSpan.textContent = `${formatHours(item.hundredths / 100)} h · ${item.count} · ${sharePct}%`;
+    top.append(nameSpan, metricsSpan);
+
+    const track = document.createElement('div');
+    track.className = 'student-bar-track';
+    const fill = document.createElement('div');
+    fill.className = 'student-bar-fill';
+    fill.style.width = `${Math.max(5, Math.round((item.hundredths / maxStuCents) * 100))}%`;
+    track.appendChild(fill);
+
+    rowBtn.append(top, track);
+    analyticsStudentsListEl.appendChild(rowBtn);
+  }
 }
 
 function render() {
@@ -991,14 +1083,7 @@ function render() {
   refreshStudentSelectors();
 
   const filtered = getFilteredSessions('desc');
-  const total = sumTaughtHours(filtered);
-  const weekRange = getWeekRange();
-  const weekHours = sumTaughtHours(getSessionsInRange(weekRange.from, weekRange.to, 'asc'));
-
-  summaryHours.textContent = `${formatHours(total)} h`;
-  summaryCount.textContent = String(filtered.length);
-  summaryWeekHours.textContent = `${formatHours(weekHours)} h`;
-  renderGoalProgress();
+  renderDashboard(filtered);
 
   const periodParts = [];
   if (filterFrom.value && filterTo.value) {
@@ -1035,16 +1120,10 @@ function render() {
     tableWrap.hidden = false;
     emptyState.hidden = true;
 
-    const statusBadgeText = {
-      absent: uiDict.statusAbsent,
-      cancelled: uiDict.statusCancelled
-    };
-
     for (const session of filtered) {
       const tr = document.createElement('tr');
       tr.className = 'session-row-clickable';
       const dayEn = getWeekdayName(session.date, 'en');
-      const status = session.status || 'completed';
 
       const openSessionDetails = () => {
         const matchedStu =
@@ -1076,15 +1155,7 @@ function render() {
 
       const tdStudent = document.createElement('td');
       tdStudent.dataset.col = 'student';
-      const stuText = document.createElement('span');
-      stuText.textContent = session.student;
-      tdStudent.appendChild(stuText);
-      if (status !== 'completed') {
-        const pill = document.createElement('span');
-        pill.className = `status-pill is-${status}`;
-        pill.textContent = statusBadgeText[status] || status;
-        tdStudent.appendChild(pill);
-      }
+      tdStudent.textContent = session.student;
 
       const tdLevel = document.createElement('td');
       tdLevel.dataset.col = 'level';
@@ -1093,7 +1164,7 @@ function render() {
       const tdHours = document.createElement('td');
       tdHours.dataset.col = 'hours';
       const badge = document.createElement('span');
-      badge.className = status === 'completed' ? 'hours-badge' : 'hours-badge is-muted';
+      badge.className = 'hours-badge';
       badge.textContent = `${formatHours(session.hours)} h`;
       tdHours.appendChild(badge);
 
@@ -1144,8 +1215,7 @@ function buildStudentReportData(student, from, to, lang) {
   const chronological = student
     ? getSessionsForStudent(student, from, to, 'asc')
     : [];
-  const totalHours = sumTaughtHours(chronological);
-  const completedCount = chronological.filter(isCompletedSession).length;
+  const totalHours = sumHours(chronological);
   const periodText = buildPeriodLabel(lang, from, to);
   const studentName = student ? student.name : '';
 
@@ -1153,30 +1223,16 @@ function buildStudentReportData(student, from, to, lang) {
   const metaParts = [
     `${t.periodLabel}${colon}${periodText}`,
     ...(studentName ? [`${t.studentLabel}${colon}${studentName}`] : []),
-    `${t.sessionsLabel}${colon}${completedCount}`
+    `${t.sessionsLabel}${colon}${chronological.length}`
   ];
 
-  const rows = chronological.map((s) => {
-    const status = s.status || 'completed';
-    const statusLabel = t.statusLabels[status] || '';
-    const baseLevel = s.level || '';
-    const noteText = statusLabel
-      ? baseLevel
-        ? `${baseLevel} (${statusLabel})`
-        : statusLabel
-      : baseLevel;
-
-    return {
-      date: t.formatDate(s.date),
-      day: getWeekdayName(s.date, lang),
-      student: s.student,
-      level: baseLevel,
-      noteText,
-      status,
-      statusLabel,
-      hours: s.hours
-    };
-  });
+  const rows = chronological.map((s) => ({
+    date: t.formatDate(s.date),
+    day: getWeekdayName(s.date, lang),
+    student: s.student,
+    level: s.level || '',
+    hours: s.hours
+  }));
 
   return {
     mode: 'student',
@@ -1197,15 +1253,14 @@ function buildStudentReportData(student, from, to, lang) {
     filePrefix: studentName ? `${t.filePrefix}-${slugifyName(studentName)}` : t.filePrefix,
     rows,
     totalHours,
-    totalSessions: completedCount
+    totalSessions: chronological.length
   };
 }
 
 function buildAllStudentsReportData(from, to, lang) {
   const t = REPORT_I18N[lang] || REPORT_I18N.fr;
   const inRange = getSessionsInRange(from, to, 'asc');
-  const totalHours = sumTaughtHours(inRange);
-  const completedSessions = inRange.filter(isCompletedSession);
+  const totalHours = sumHours(inRange);
   const periodText = buildPeriodLabel(lang, from, to);
 
   const levelByKey = new Map();
@@ -1223,15 +1278,12 @@ function buildAllStudentsReportData(from, to, lang) {
       sessionsCount: 0,
       hundredths: 0
     };
-    if (isCompletedSession(s)) {
-      existing.sessionsCount += 1;
-      existing.hundredths += Math.round(Number(s.hours) * 100);
-    }
+    existing.sessionsCount += 1;
+    existing.hundredths += Math.round(Number(s.hours) * 100);
     grouped.set(key, existing);
   }
 
   const rows = Array.from(grouped.values())
-    .filter((r) => r.sessionsCount > 0 || r.hundredths > 0)
     .sort((a, b) => a.student.localeCompare(b.student))
     .map((r) => {
       const hours = r.hundredths / 100;
@@ -1248,7 +1300,7 @@ function buildAllStudentsReportData(from, to, lang) {
   const colon = lang === 'fr' ? ' : ' : ': ';
   const metaParts = [
     `${t.periodLabel}${colon}${periodText}`,
-    `${t.sessionsLabel}${colon}${completedSessions.length}`
+    `${t.sessionsLabel}${colon}${inRange.length}`
   ];
 
   return {
@@ -1270,7 +1322,7 @@ function buildAllStudentsReportData(from, to, lang) {
     filePrefix: t.summaryFilePrefix,
     rows,
     totalHours,
-    totalSessions: completedSessions.length
+    totalSessions: inRange.length
   };
 }
 
@@ -1300,9 +1352,6 @@ function renderPrintReport(target, from, to, lang) {
   const metaItems = [`${report.periodLabel}${colon}${report.periodText}`];
   if (report.studentName) {
     metaItems.push(`${report.studentLabel}${colon}${report.studentName}`);
-  }
-  if (teacherProfile.teacherName) {
-    metaItems.push(teacherProfile.teacherName);
   }
   metaItems.push(report.generatedText);
   metaEl.textContent = metaItems.join('  ·  ');
@@ -1358,7 +1407,7 @@ function renderPrintReport(target, from, to, lang) {
     const tr = document.createElement('tr');
     const cells = report.mode === 'summary'
       ? [r.student, r.level || '—', String(r.sessionsCount), r.shareText, formatHours(r.hours)]
-      : [r.date, r.day, r.student, r.noteText || r.level || '—', r.status !== 'completed' ? '0' : formatHours(r.hours)];
+      : [r.date, r.day, r.student, r.level || '—', formatHours(r.hours)];
     cells.forEach((val, i) => {
       const td = document.createElement('td');
       td.textContent = val;
@@ -1404,14 +1453,14 @@ function triggerExcelExport(target, from, to, lang) {
 function triggerPdfExport(target, from, to, lang) {
   const report = buildReportForTarget(target, from, to, lang);
   const filename = buildExportFilename(report.filePrefix, from, to, 'pdf');
-  downloadPdfReport(report, filename, currentTheme, teacherProfile);
+  downloadPdfReport(report, filename, currentTheme);
   showToast(`Downloaded ${filename}`);
 }
 
 async function triggerPdfShare(target, from, to, lang) {
   const report = buildReportForTarget(target, from, to, lang);
   const filename = buildExportFilename(report.filePrefix, from, to, 'pdf');
-  const res = await sharePdfReport(report, filename, currentTheme, teacherProfile);
+  const res = await sharePdfReport(report, filename, currentTheme);
   if (res.cancelled) return;
   showToast(res.shared ? `Shared ${filename}` : `Downloaded ${filename}`);
 }
@@ -1661,7 +1710,6 @@ function openLogLessonModal(student, sessionToEdit = null) {
     entryDate.value = sessionToEdit.date;
     entryHours.value = String(sessionToEdit.hours);
     entryLevel.value = sessionToEdit.level || '';
-    setRadioValue(entryStatusRadios, sessionToEdit.status || 'completed');
     saveAddAnotherBtn.hidden = true;
     saveLessonBtn.textContent = uiDict.saveChanges;
     lessonDangerZone.hidden = false;
@@ -1683,7 +1731,6 @@ function openLogLessonModal(student, sessionToEdit = null) {
     }
     entryHours.value = '';
     entryLevel.value = student.level || '';
-    setRadioValue(entryStatusRadios, 'completed');
     saveAddAnotherBtn.hidden = false;
     saveLessonBtn.textContent = uiDict.saveHours;
     lessonDangerZone.hidden = true;
@@ -1701,7 +1748,6 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
 
   const dateVal = entryDate.value;
   const levelVal = entryLevel.value.trim();
-  const statusVal = getSelectedRadioValue(entryStatusRadios, 'completed');
   const rawHoursText = normalizeNumericText(entryHours.value);
   const isNumericFormat = /^(\d+(\.\d+)?|\.\d+)$/.test(rawHoursText);
   const hoursVal = isNumericFormat ? Math.round(parseFloat(rawHoursText) * 100) / 100 : NaN;
@@ -1729,7 +1775,7 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
   try {
     if (editingSession) {
       const targetId = editingSession.id;
-      const payload = { date: dateVal, level: levelVal, hours: hoursVal, status: statusVal };
+      const payload = { date: dateVal, level: levelVal, hours: hoursVal };
 
       try {
         if (navigator.onLine === false || isTempId(targetId)) {
@@ -1749,8 +1795,7 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
         date: dateVal,
         student: studentName,
         level: levelVal,
-        hours: hoursVal,
-        status: statusVal
+        hours: hoursVal
       };
 
       try {
@@ -1770,7 +1815,6 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
           student: studentName,
           level: levelVal,
           hours: hoursVal,
-          status: statusVal,
           createdAt: new Date().toISOString()
         });
         enqueueOfflineOp(currentUser.id, { type: 'create_session', tempId, payload });
@@ -1845,8 +1889,8 @@ function updateStudentReportPreview() {
   });
 
   const list = getSessionsForStudent(activeStudentForReport, from, to, 'asc');
-  reportPreviewHours.textContent = `${formatHours(sumTaughtHours(list))} h`;
-  reportPreviewCount.textContent = String(list.filter(isCompletedSession).length);
+  reportPreviewHours.textContent = `${formatHours(sumHours(list))} h`;
+  reportPreviewCount.textContent = String(list.length);
 
   const lang = getSelectedRadioValue(modalReportLangRadios, 'fr');
   renderPrintReport({ mode: 'student', student: activeStudentForReport }, from, to, lang);
@@ -1866,32 +1910,6 @@ function openStudentReportModal(student) {
 
   updateStudentReportPreview();
   openDialog(studentReportDialog);
-}
-
-// Settings Modal (Teacher Profile + Monthly Goal)
-function openSettingsModal() {
-  settingTeacherName.value = teacherProfile.teacherName;
-  settingTeacherNote.value = teacherProfile.teacherNote;
-  settingMonthlyGoal.value = teacherProfile.monthlyGoal > 0 ? String(teacherProfile.monthlyGoal) : '';
-  openDialog(settingsDialog);
-  settingTeacherName.focus();
-}
-
-function handleSaveSettings(e) {
-  e.preventDefault();
-  const rawGoal = normalizeNumericText(settingMonthlyGoal.value);
-  const parsedGoal = rawGoal ? parseFloat(rawGoal) : 0;
-
-  teacherProfile = {
-    teacherName: settingTeacherName.value.trim(),
-    teacherNote: settingTeacherNote.value.trim(),
-    monthlyGoal: Number.isFinite(parsedGoal) && parsedGoal > 0 ? Math.min(5000, Math.round(parsedGoal * 100) / 100) : 0
-  };
-  saveProfile(teacherProfile);
-  syncProfileToCloud();
-  closeDialog(settingsDialog);
-  render();
-  showToast('Report & goal settings saved');
 }
 
 // Delete Session
@@ -1967,15 +1985,6 @@ syncNowBtn.addEventListener('click', () => syncFromCloud({ silent: false }));
 
 uiLangButtons.forEach((btn) => {
   btn.addEventListener('click', () => setUiLanguage(btn.dataset.uiLang));
-});
-
-openSettingsBtn.addEventListener('click', openSettingsModal);
-summaryGoalBtn.addEventListener('click', openSettingsModal);
-settingsForm.addEventListener('submit', handleSaveSettings);
-closeSettingsBtn.addEventListener('click', () => closeDialog(settingsDialog));
-cancelSettingsBtn.addEventListener('click', () => closeDialog(settingsDialog));
-settingsDialog.addEventListener('click', (e) => {
-  if (e.target === settingsDialog) closeDialog(settingsDialog);
 });
 
 // Event Listeners — Students & Sessions

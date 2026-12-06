@@ -81,3 +81,7 @@ drop policy if exists "Users can delete own sessions" on public.sessions;
 create policy "Users can delete own sessions"
   on public.sessions for delete
   using (auth.uid() = user_id);
+
+-- 4. Table privileges for authenticated users and service_role
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.students, public.sessions to authenticated, service_role;

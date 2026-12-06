@@ -117,8 +117,10 @@ const logLessonTitle = document.getElementById('log-lesson-title');
 const modalStudentSubtitle = document.getElementById('modal-student-subtitle');
 const closeLessonModalBtn = document.getElementById('close-lesson-modal-btn');
 const cancelLessonBtn = document.getElementById('cancel-lesson-btn');
+const saveAddAnotherBtn = document.getElementById('save-add-another-btn');
 const saveLessonBtn = document.getElementById('save-lesson-btn');
 const entryDate = document.getElementById('entry-date');
+const entryPrevMonthBtn = document.getElementById('entry-prev-month-btn');
 const entryWeekday = document.getElementById('entry-weekday');
 const entryHours = document.getElementById('entry-hours');
 const entryLevel = document.getElementById('entry-level');
@@ -575,8 +577,16 @@ function updateEntryWeekday() {
   entryWeekday.textContent = name || 'Invalid date';
 }
 
+function normalizeHoursText(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u066b,]/g, '.');
+}
+
 function syncQuickHourChips() {
-  const raw = String(entryHours.value || '').trim().replace(',', '.');
+  const raw = normalizeHoursText(entryHours.value);
   const val = parseFloat(raw);
   quickHoursBtns.forEach((btn) => {
     const btnVal = parseFloat(btn.dataset.hours);
@@ -1252,7 +1262,14 @@ function openLogLessonModal(student) {
     ? `Profile: ${student.level}`
     : 'Select date & teaching duration';
 
-  entryDate.value = getTodayIso();
+  const today = getTodayIso();
+  if (filterTo.value && today > filterTo.value) {
+    entryDate.value = filterTo.value;
+  } else if (filterFrom.value && today < filterFrom.value) {
+    entryDate.value = filterFrom.value;
+  } else {
+    entryDate.value = today;
+  }
   updateEntryWeekday();
   entryHours.value = '';
   entryLevel.value = student.level || '';
@@ -1261,14 +1278,13 @@ function openLogLessonModal(student) {
   openDialog(logLessonDialog);
 }
 
-async function handleSaveLesson(e) {
-  e.preventDefault();
+async function saveLessonFromModal({ keepOpen = false } = {}) {
   if (!activeStudentForLesson || !currentUser) return;
   clearError(formError);
 
   const dateVal = entryDate.value;
   const levelVal = entryLevel.value.trim();
-  const rawHoursText = String(entryHours.value || '').trim().replace(',', '.');
+  const rawHoursText = normalizeHoursText(entryHours.value);
   const isNumericFormat = /^(\d+(\.\d+)?|\.\d+)$/.test(rawHoursText);
   const hoursVal = isNumericFormat ? Math.round(parseFloat(rawHoursText) * 100) / 100 : NaN;
 
@@ -1277,14 +1293,17 @@ async function handleSaveLesson(e) {
     entryDate.focus();
     return;
   }
-  if (!Number.isFinite(hoursVal) || hoursVal <= 0 || hoursVal > 24) {
-    showError(formError, 'Please choose or enter hours between 0.05 and 24 (e.g., 0.5, 1, 1.5).');
+  if (!Number.isFinite(hoursVal) || hoursVal <= 0 || hoursVal > 500) {
+    showError(formError, 'Please choose or enter hours between 0.05 and 500 (e.g., 0.5, 1.5, 10).');
     entryHours.focus();
     return;
   }
 
   saveLessonBtn.disabled = true;
-  saveLessonBtn.textContent = 'Saving...';
+  saveAddAnotherBtn.disabled = true;
+  const activeBtn = keepOpen ? saveAddAnotherBtn : saveLessonBtn;
+  const originalLabel = activeBtn.textContent;
+  activeBtn.textContent = 'Saving...';
 
   try {
     const studentName = activeStudentForLesson.name;
@@ -1297,27 +1316,47 @@ async function handleSaveLesson(e) {
     });
 
     sessions.unshift(created);
-    closeDialog(logLessonDialog);
-    activeStudentForLesson = null;
+
+    // Ensure saved lesson (including past-month dates) is immediately visible in current view
+    if (filterFrom.value && dateVal < filterFrom.value) {
+      filterFrom.value = dateVal;
+    }
+    if (filterTo.value && dateVal > filterTo.value) {
+      filterTo.value = dateVal;
+    }
+
     render();
 
-    const outsideRange =
-      (filterFrom.value && dateVal < filterFrom.value) ||
-      (filterTo.value && dateVal > filterTo.value) ||
-      (filterStudent.value.trim() &&
-        !studentName.toLowerCase().includes(filterStudent.value.trim().toLowerCase()));
+    const filteredOutByName =
+      filterStudent.value.trim() &&
+      !studentName.toLowerCase().includes(filterStudent.value.trim().toLowerCase());
 
-    showToast(
-      outsideRange
-        ? 'Lesson saved! Adjust filters to view it.'
-        : `Saved ${formatHours(hoursVal)} h for ${studentName}`
-    );
+    if (keepOpen) {
+      entryHours.value = '';
+      syncQuickHourChips();
+      entryHours.focus();
+      showToast(`Saved ${formatHours(hoursVal)} h — ready for next lesson`);
+    } else {
+      closeDialog(logLessonDialog);
+      activeStudentForLesson = null;
+      showToast(
+        filteredOutByName
+          ? 'Lesson saved! Clear student filter to view it.'
+          : `Saved ${formatHours(hoursVal)} h for ${studentName}`
+      );
+    }
   } catch (err) {
     showError(formError, err?.message || 'Could not save lesson.');
   } finally {
     saveLessonBtn.disabled = false;
-    saveLessonBtn.textContent = 'Save Hours';
+    saveAddAnotherBtn.disabled = false;
+    activeBtn.textContent = originalLabel;
   }
+}
+
+function handleSaveLesson(e) {
+  e.preventDefault();
+  saveLessonFromModal({ keepOpen: false });
 }
 
 // Per-Student Report Modal Actions
@@ -1419,6 +1458,11 @@ newStudentForm.addEventListener('submit', handleCreateStudent);
 studentSearchInput.addEventListener('input', renderStudents);
 
 entryDate.addEventListener('change', updateEntryWeekday);
+entryPrevMonthBtn.addEventListener('click', () => {
+  entryDate.value = getPrevMonthRange().to;
+  updateEntryWeekday();
+  entryDate.focus();
+});
 entryHours.addEventListener('input', syncQuickHourChips);
 
 quickHoursBtns.forEach((btn) => {
@@ -1430,6 +1474,7 @@ quickHoursBtns.forEach((btn) => {
 });
 
 lessonForm.addEventListener('submit', handleSaveLesson);
+saveAddAnotherBtn.addEventListener('click', () => saveLessonFromModal({ keepOpen: true }));
 closeLessonModalBtn.addEventListener('click', () => closeDialog(logLessonDialog));
 cancelLessonBtn.addEventListener('click', () => closeDialog(logLessonDialog));
 logLessonDialog.addEventListener('click', (e) => {

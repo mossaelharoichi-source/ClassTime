@@ -252,7 +252,7 @@ export async function importRecordsToCloud(
     const cleanName = item.student.trim().slice(0, 100);
     const matchedStudent = studentByKey.get(cleanName.toLowerCase());
     const cleanHours = Math.round(Number(item.hours) * 100) / 100;
-    if (cleanHours <= 0 || cleanHours > 24) continue;
+    if (cleanHours <= 0 || cleanHours > 500) continue;
 
     sessionsToInsert.push({
       user_id: userId,

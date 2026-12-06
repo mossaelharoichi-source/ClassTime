@@ -359,7 +359,12 @@
         <div class="field">
           <div class="label-row">
             <label for="entry-date" class="field-label">Date</label>
-            <span id="entry-weekday" class="weekday-pill" aria-live="polite"></span>
+            <div class="date-meta-actions">
+              <button type="button" id="entry-prev-month-btn" class="link-btn date-shortcut-btn">
+                Last month
+              </button>
+              <span id="entry-weekday" class="weekday-pill" aria-live="polite"></span>
+            </div>
           </div>
           <input type="date" id="entry-date" class="input" required />
         </div>
@@ -371,6 +376,7 @@
             <button type="button" class="chip chip-lg" data-hours="1">1 h</button>
             <button type="button" class="chip chip-lg" data-hours="1.5">1.5 h</button>
             <button type="button" class="chip chip-lg" data-hours="2">2 h</button>
+            <button type="button" class="chip chip-lg" data-hours="3">3 h</button>
           </div>
           <input
             type="text"
@@ -378,7 +384,7 @@
             class="input"
             inputmode="decimal"
             autocomplete="off"
-            placeholder="Or enter hours (e.g., 0.75, 1.5)"
+            placeholder="Or enter any hours (e.g., 1.5, 4, 25)"
             required
           />
         </div>
@@ -401,6 +407,7 @@
 
       <div class="modal-actions">
         <button type="button" id="cancel-lesson-btn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="save-add-another-btn" class="btn btn-outline">Save &amp; Add Another</button>
         <button type="submit" id="save-lesson-btn" class="btn btn-primary">Save Hours</button>
       </div>
     </form>

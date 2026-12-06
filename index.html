@@ -23,16 +23,21 @@
         <img src="./icons/icon-192.png" alt="" class="brand-icon" width="38" height="38" />
         <div>
           <h1 class="brand-title">ClassTime</h1>
-          <p class="brand-subtitle">Online English Teaching Log</p>
+          <p class="brand-subtitle" data-i18n="brandSubtitle">Online English Teaching Log</p>
         </div>
       </div>
       <div class="header-actions">
-        <button type="button" id="install-btn" class="btn btn-ghost btn-sm" hidden>
+        <div class="segmented ui-lang-switch" role="group" aria-label="Interface language">
+          <button type="button" class="ui-lang-btn is-active" data-ui-lang="en">EN</button>
+          <button type="button" class="ui-lang-btn" data-ui-lang="fr">FR</button>
+          <button type="button" class="ui-lang-btn" data-ui-lang="ar">AR</button>
+        </div>
+        <button type="button" id="install-btn" class="btn btn-ghost btn-sm" hidden data-i18n="installApp">
           Install App
         </button>
         <div id="user-controls" class="user-controls" hidden>
           <span id="user-email-badge" class="user-email-badge" title="Signed in account"></span>
-          <button type="button" id="sign-out-btn" class="btn btn-ghost btn-sm">
+          <button type="button" id="sign-out-btn" class="btn btn-ghost btn-sm" data-i18n="signOut">
             Sign Out
           </button>
         </div>
@@ -113,29 +118,34 @@
       <!-- App & PDF Theme Color Bar -->
       <section class="card theme-bar no-print" aria-label="Theme and PDF color">
         <div class="theme-bar-label">
-          <span class="field-label">Theme &amp; PDF Color</span>
+          <span class="field-label" data-i18n="themeAndPdf">Theme &amp; PDF Color</span>
           <span id="theme-active-label" class="theme-active-pill">Royal Blue</span>
         </div>
-        <div id="theme-swatches" class="theme-swatches" role="radiogroup" aria-label="Select theme color">
-          <label class="theme-custom-wrap" id="theme-custom-wrap" title="Custom color">
-            <input
-              type="color"
-              id="custom-theme-input"
-              class="theme-custom-input"
-              value="#1e40af"
-              aria-label="Pick custom theme color"
-            />
-          </label>
+        <div class="theme-bar-right">
+          <div id="theme-swatches" class="theme-swatches" role="radiogroup" aria-label="Select theme color">
+            <label class="theme-custom-wrap" id="theme-custom-wrap" title="Custom color">
+              <input
+                type="color"
+                id="custom-theme-input"
+                class="theme-custom-input"
+                value="#1e40af"
+                aria-label="Pick custom theme color"
+              />
+            </label>
+          </div>
+          <button type="button" id="open-settings-btn" class="btn btn-ghost btn-sm" data-i18n="reportProfileBtn">
+            Report Settings
+          </button>
         </div>
       </section>
       <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
       <section class="card no-print" aria-labelledby="students-heading">
         <div class="card-header">
           <div class="title-with-badge">
-            <h2 id="students-heading" class="card-title">Students</h2>
+            <h2 id="students-heading" class="card-title" data-i18n="studentsHeading">Students</h2>
             <span id="students-count-badge" class="count-badge">0</span>
           </div>
-          <button type="button" id="toggle-new-student-btn" class="btn btn-primary btn-sm">
+          <button type="button" id="toggle-new-student-btn" class="btn btn-primary btn-sm" data-i18n="newStudentBtn">
             + New Student
           </button>
         </div>
@@ -146,7 +156,7 @@
           </p>
           <div class="student-form-grid">
             <div class="field">
-              <label for="new-student-name" class="field-label">Student Name</label>
+              <label for="new-student-name" class="field-label" data-i18n="studentNameLabel">Student Name</label>
               <input
                 type="text"
                 id="new-student-name"
@@ -160,7 +170,7 @@
 
             <div class="field">
               <label for="new-student-level" class="field-label">
-                Level / Note <span class="label-optional">(optional)</span>
+                <span data-i18n="studentLevelLabel">Level / Note</span> <span class="label-optional" data-i18n="optionalLabel">(optional)</span>
               </label>
               <input
                 type="text"
@@ -175,10 +185,10 @@
           <p id="student-form-error" class="form-error" role="alert" hidden></p>
 
           <div class="student-form-actions">
-            <button type="button" id="cancel-new-student-btn" class="btn btn-ghost btn-sm" hidden>
+            <button type="button" id="cancel-new-student-btn" class="btn btn-ghost btn-sm" hidden data-i18n="cancel">
               Cancel
             </button>
-            <button type="submit" id="save-student-btn" class="btn btn-primary btn-sm">
+            <button type="submit" id="save-student-btn" class="btn btn-primary btn-sm" data-i18n="saveStudent">
               Save Student
             </button>
           </div>
@@ -190,47 +200,49 @@
             id="student-search-input"
             class="input input-compact"
             placeholder="Search students..."
+            data-i18n-placeholder="searchStudentsPh"
             aria-label="Search students"
           />
         </div>
 
         <div id="students-empty" class="students-empty" hidden>
-          <p>No students added yet. Create your first student profile above to start logging lessons and exporting individual reports.</p>
+          <p data-i18n="studentsEmpty">No students added yet. Create your first student profile above to start logging lessons and exporting individual reports.</p>
         </div>
 
         <div id="students-list" class="students-grid" role="list"></div>
       </section>
 
-      <!-- Filters & Individual Student Report Export -->
+      <!-- Filters & Report Export -->
       <section class="card no-print" aria-labelledby="filter-heading">
         <div class="card-header card-header-wrap">
-          <h2 id="filter-heading" class="card-title">Filter &amp; Export Student Report</h2>
+          <h2 id="filter-heading" class="card-title" data-i18n="filterHeading">Filter &amp; Export Report</h2>
           <div class="preset-group" role="group" aria-label="Date range presets">
-            <button type="button" class="chip" data-preset="week">This Week</button>
-            <button type="button" class="chip is-active" data-preset="month">This Month</button>
-            <button type="button" class="chip" data-preset="prev-month">Last Month</button>
-            <button type="button" class="chip" data-preset="all">All</button>
+            <button type="button" class="chip" data-preset="week" data-i18n="presetWeek">This Week</button>
+            <button type="button" class="chip is-active" data-preset="month" data-i18n="presetMonth">This Month</button>
+            <button type="button" class="chip" data-preset="prev-month" data-i18n="presetPrevMonth">Last Month</button>
+            <button type="button" class="chip" data-preset="all" data-i18n="presetAll">All</button>
           </div>
         </div>
 
         <div class="filter-grid">
           <div class="field">
-            <label for="filter-from" class="field-label">From Date</label>
+            <label for="filter-from" class="field-label" data-i18n="fromDate">From Date</label>
             <input type="date" id="filter-from" class="input" />
           </div>
 
           <div class="field">
-            <label for="filter-to" class="field-label">To Date</label>
+            <label for="filter-to" class="field-label" data-i18n="toDate">To Date</label>
             <input type="date" id="filter-to" class="input" />
           </div>
 
           <div class="field field-student-filter">
-            <label for="filter-student" class="field-label">Student Name</label>
+            <label for="filter-student" class="field-label" data-i18n="studentFilterLabel">Student Name</label>
             <input
               type="search"
               id="filter-student"
               class="input"
               placeholder="All students or filter..."
+              data-i18n-placeholder="studentFilterPh"
               list="filter-student-list"
               autocomplete="off"
             />
@@ -241,14 +253,14 @@
         <div class="export-bar">
           <div class="export-controls-left">
             <div class="field export-student-field">
-              <label for="export-student" class="field-label">Export Report For</label>
+              <label for="export-student" class="field-label" data-i18n="exportForLabel">Export Report For</label>
               <select id="export-student" class="input input-compact">
                 <option value="">Select a student...</option>
               </select>
             </div>
 
             <div class="lang-group">
-              <span class="field-label">Report Language</span>
+              <span class="field-label" data-i18n="reportLangLabel">Report Language</span>
               <div class="segmented" role="radiogroup" aria-label="Export report language">
                 <label class="segmented-option">
                   <input type="radio" name="report-lang" value="fr" checked />
@@ -263,11 +275,14 @@
           </div>
 
           <div class="export-actions">
-            <button type="button" id="export-xlsx-btn" class="btn btn-secondary">
+            <button type="button" id="export-xlsx-btn" class="btn btn-secondary" data-i18n="exportExcel">
               Export Excel (.xlsx)
             </button>
-            <button type="button" id="export-pdf-btn" class="btn btn-outline">
+            <button type="button" id="export-pdf-btn" class="btn btn-outline" data-i18n="exportPdf">
               Export PDF
+            </button>
+            <button type="button" id="share-pdf-btn" class="btn btn-primary" data-i18n="sharePdf">
+              Share PDF
             </button>
           </div>
         </div>
@@ -276,25 +291,46 @@
 
       <!-- Summary Card Above Sessions List -->
       <section class="summary-card no-print" aria-label="Period summary">
-        <div class="summary-stats">
-          <div class="stat-item">
-            <span class="stat-label">Total Hours</span>
-            <strong id="summary-hours" class="stat-value stat-value-accent">0 h</strong>
+        <div class="summary-top-row">
+          <div class="summary-stats">
+            <div class="stat-item">
+              <span class="stat-label" data-i18n="totalHoursLabel">Taught Hours</span>
+              <strong id="summary-hours" class="stat-value stat-value-accent">0 h</strong>
+            </div>
+            <div class="stat-divider" aria-hidden="true"></div>
+            <div class="stat-item">
+              <span class="stat-label" data-i18n="totalSessionsLabel">Sessions</span>
+              <strong id="summary-count" class="stat-value">0</strong>
+            </div>
+            <div class="stat-divider" aria-hidden="true"></div>
+            <div class="stat-item">
+              <span class="stat-label" data-i18n="thisWeekLabel">This Week</span>
+              <strong id="summary-week-hours" class="stat-value stat-value-sm">0 h</strong>
+            </div>
           </div>
-          <div class="stat-divider" aria-hidden="true"></div>
-          <div class="stat-item">
-            <span class="stat-label">Total Sessions</span>
-            <strong id="summary-count" class="stat-value">0</strong>
+          <div class="summary-right">
+            <div id="summary-meta" class="summary-meta"></div>
+            <button type="button" id="summary-goal-btn" class="summary-goal-btn" data-i18n="editGoal">
+              Set goal
+            </button>
           </div>
         </div>
-        <div id="summary-meta" class="summary-meta"></div>
+        <div id="goal-progress-wrap" class="goal-progress-wrap" hidden>
+          <div class="goal-progress-header">
+            <span data-i18n="goalLabel">Monthly Goal</span>
+            <strong id="goal-progress-text">0 / 40 h (0%)</strong>
+          </div>
+          <div class="goal-progress-track">
+            <div id="goal-progress-fill" class="goal-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
       </section>
 
       <!-- Sessions List / Table (Screen View) -->
       <section class="card sessions-card no-print" aria-labelledby="sessions-heading">
         <div class="card-header">
-          <h2 id="sessions-heading" class="card-title">Logged Sessions</h2>
-          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm" hidden>
+          <h2 id="sessions-heading" class="card-title" data-i18n="sessionsHeading">Logged Sessions</h2>
+          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-sm" hidden data-i18n="resetFilters">
             Reset Filters
           </button>
         </div>
@@ -302,18 +338,18 @@
         <div id="empty-state" class="empty-state" hidden>
           <p id="empty-state-title" class="empty-state-title">No lessons logged yet.</p>
           <p id="empty-state-hint" class="empty-state-hint">Add a student above, then tap + next to their name to log hours.</p>
-          <button type="button" id="show-all-btn" class="btn btn-ghost btn-sm" hidden>Show All Sessions</button>
+          <button type="button" id="show-all-btn" class="btn btn-ghost btn-sm" hidden data-i18n="showAllSessions">Show All Sessions</button>
         </div>
 
         <div id="table-wrap" class="table-wrap">
           <table class="sessions-table">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Day</th>
-                <th scope="col">Student</th>
-                <th scope="col">Level / Note</th>
-                <th scope="col" class="num-col">Hours</th>
+                <th scope="col" data-i18n="colDate">Date</th>
+                <th scope="col" data-i18n="colDay">Day</th>
+                <th scope="col" data-i18n="colStudent">Student</th>
+                <th scope="col" data-i18n="colLevel">Level / Note</th>
+                <th scope="col" class="num-col" data-i18n="colHours">Hours</th>
                 <th scope="col" class="action-col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -329,11 +365,11 @@
     <footer id="app-footer" class="app-footer no-print" hidden>
       <span id="sync-status-note" class="footer-note">Synced with Supabase</span>
       <div class="footer-links">
-        <button type="button" id="sync-now-btn" class="link-btn">Sync Now</button>
+        <button type="button" id="sync-now-btn" class="link-btn" data-i18n="syncNow">Sync Now</button>
         <span aria-hidden="true">&middot;</span>
-        <button type="button" id="backup-export-btn" class="link-btn">Backup JSON</button>
+        <button type="button" id="backup-export-btn" class="link-btn" data-i18n="backupJson">Backup JSON</button>
         <span aria-hidden="true">&middot;</span>
-        <button type="button" id="backup-import-btn" class="link-btn">Restore</button>
+        <button type="button" id="backup-import-btn" class="link-btn" data-i18n="restoreJson">Restore</button>
         <input type="file" id="backup-import-input" accept="application/json,.json" hidden />
       </div>
     </footer>
@@ -358,9 +394,9 @@
       <div class="modal-fields">
         <div class="field">
           <div class="label-row">
-            <label for="entry-date" class="field-label">Date</label>
+            <label for="entry-date" class="field-label" data-i18n="dateLabel">Date</label>
             <div class="date-meta-actions">
-              <button type="button" id="entry-prev-month-btn" class="link-btn date-shortcut-btn">
+              <button type="button" id="entry-prev-month-btn" class="link-btn date-shortcut-btn" data-i18n="lastMonthBtn">
                 Last month
               </button>
               <span id="entry-weekday" class="weekday-pill" aria-live="polite"></span>
@@ -370,7 +406,7 @@
         </div>
 
         <div class="field">
-          <label for="entry-hours" class="field-label">Duration / Hours</label>
+          <label for="entry-hours" class="field-label" data-i18n="durationLabel">Duration / Hours</label>
           <div class="quick-hours" role="group" aria-label="Quick hours">
             <button type="button" class="chip chip-lg" data-hours="0.5">0.5 h</button>
             <button type="button" class="chip chip-lg" data-hours="1">1 h</button>
@@ -385,13 +421,14 @@
             inputmode="decimal"
             autocomplete="off"
             placeholder="Or enter any hours (e.g., 1.5, 4, 25)"
+            data-i18n-placeholder="hoursPlaceholder"
             required
           />
         </div>
 
         <div class="field">
           <label for="entry-level" class="field-label">
-            Level / Lesson Note <span class="label-optional">(optional)</span>
+            <span data-i18n="lessonNoteLabel">Level / Lesson Note</span> <span class="label-optional" data-i18n="optionalLabel">(optional)</span>
           </label>
           <input
             type="text"
@@ -401,14 +438,32 @@
             maxlength="100"
           />
         </div>
+
+        <div class="field">
+          <span class="field-label" data-i18n="statusLabel">Lesson Status</span>
+          <div class="segmented status-segmented" role="radiogroup" aria-label="Lesson status">
+            <label class="segmented-option">
+              <input type="radio" name="entry-status" value="completed" checked />
+              <span data-i18n="statusCompleted">Completed</span>
+            </label>
+            <label class="segmented-option">
+              <input type="radio" name="entry-status" value="absent" />
+              <span data-i18n="statusAbsent">Absent</span>
+            </label>
+            <label class="segmented-option">
+              <input type="radio" name="entry-status" value="cancelled" />
+              <span data-i18n="statusCancelled">Cancelled</span>
+            </label>
+          </div>
+        </div>
       </div>
 
       <p id="form-error" class="form-error" role="alert" hidden></p>
 
       <div class="modal-actions">
-        <button type="button" id="cancel-lesson-btn" class="btn btn-ghost">Cancel</button>
-        <button type="button" id="save-add-another-btn" class="btn btn-outline">Save &amp; Add Another</button>
-        <button type="submit" id="save-lesson-btn" class="btn btn-primary">Save Hours</button>
+        <button type="button" id="cancel-lesson-btn" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
+        <button type="button" id="save-add-another-btn" class="btn btn-outline" data-i18n="saveAndAddAnother">Save &amp; Add Another</button>
+        <button type="submit" id="save-lesson-btn" class="btn btn-primary" data-i18n="saveHours">Save Hours</button>
       </div>
     </form>
   </dialog>
@@ -475,11 +530,14 @@
       </div>
 
       <div class="modal-actions modal-export-actions">
-        <button type="button" id="modal-export-xlsx-btn" class="btn btn-secondary">
+        <button type="button" id="modal-export-xlsx-btn" class="btn btn-secondary" data-i18n="exportExcel">
           Export Excel (.xlsx)
         </button>
-        <button type="button" id="modal-export-pdf-btn" class="btn btn-outline">
+        <button type="button" id="modal-export-pdf-btn" class="btn btn-outline" data-i18n="exportPdf">
           Export PDF
+        </button>
+        <button type="button" id="modal-share-pdf-btn" class="btn btn-primary" data-i18n="sharePdf">
+          Share PDF
         </button>
       </div>
     </div>
@@ -538,6 +596,59 @@
         <button type="button" id="confirm-delete-btn" class="btn btn-danger">Delete</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- Report Header & Monthly Goal Settings Modal -->
+  <dialog id="settings-dialog" class="modal modal-wide no-print" aria-labelledby="settings-title">
+    <form id="settings-form" class="modal-body" novalidate>
+      <div class="modal-header">
+        <h3 id="settings-title" class="modal-title" data-i18n="reportSettingsTitle">Report &amp; Goal Settings</h3>
+        <button type="button" id="close-settings-btn" class="icon-close-btn" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-fields">
+        <div class="field">
+          <label for="setting-teacher-name" class="field-label" data-i18n="teacherNameLabel">Teacher / Academy Name</label>
+          <input
+            type="text"
+            id="setting-teacher-name"
+            class="input"
+            maxlength="80"
+            placeholder="Shown on PDF header (optional)"
+            data-i18n-placeholder="teacherNamePh"
+          />
+        </div>
+        <div class="field">
+          <label for="setting-teacher-note" class="field-label" data-i18n="teacherNoteLabel">Header / Footer Contact Note</label>
+          <input
+            type="text"
+            id="setting-teacher-note"
+            class="input"
+            maxlength="120"
+            placeholder="e.g., email, phone, or school note (optional)"
+            data-i18n-placeholder="teacherNotePh"
+          />
+        </div>
+        <div class="field">
+          <label for="setting-monthly-goal" class="field-label" data-i18n="monthlyGoalLabel">Monthly Hours Goal</label>
+          <input
+            type="text"
+            id="setting-monthly-goal"
+            class="input"
+            inputmode="decimal"
+            placeholder="e.g., 40 (leave blank to hide)"
+            data-i18n-placeholder="monthlyGoalPh"
+          />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="cancel-settings-btn" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
+        <button type="submit" id="save-settings-btn" class="btn btn-primary" data-i18n="save">Save</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>

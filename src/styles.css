@@ -224,6 +224,36 @@ body {
   font-weight: 600;
 }
 
+.theme-bar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ui-lang-switch {
+  padding: 2px;
+}
+
+.ui-lang-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ui-lang-btn.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
 .theme-swatches {
   display: flex;
   align-items: center;
@@ -864,8 +894,21 @@ body {
 .export-actions,
 .modal-export-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
+}
+
+.status-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.status-segmented .segmented-option span {
+  display: block;
+  text-align: center;
+  padding: 7px 6px;
+  font-size: 0.8125rem;
 }
 
 /* Report Preview Box inside Student Report Modal */
@@ -907,13 +950,79 @@ body {
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.summary-top-row {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
 .summary-stats {
   display: flex;
   align-items: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.summary-right {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stat-value-sm {
+  font-size: 1.25rem;
+}
+
+.summary-goal-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.summary-goal-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.goal-progress-wrap {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.goal-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78125rem;
+}
+
+.goal-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.goal-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #6ee7b7;
+  transition: width 0.25s ease;
 }
 
 .stat-item {
@@ -975,14 +1084,22 @@ body {
   border-collapse: collapse;
 }
 
+.session-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.edit-session-btn,
 .delete-btn {
   appearance: none;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-muted);
   border-radius: 8px;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 34px;
+  min-height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -990,9 +1107,40 @@ body {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
+.edit-session-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--primary);
+}
+
 .delete-btn:hover {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.status-pill {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.status-pill.is-absent {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-pill.is-cancelled {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.hours-badge.is-muted {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 
 .hours-badge {
@@ -1122,13 +1270,19 @@ body {
 
   .export-actions {
     display: flex;
+    flex-wrap: wrap;
     width: auto;
   }
 
-  .summary-card {
+  .summary-top-row {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .summary-right {
+    flex-direction: column;
+    align-items: flex-end;
   }
 
   .table-wrap {
@@ -1138,7 +1292,7 @@ body {
   .sessions-table th,
   .sessions-table td {
     padding: 11px 10px;
-    text-align: left;
+    text-align: start;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
   }
@@ -1166,13 +1320,13 @@ body {
 
   .num-col,
   .sessions-table td[data-col="hours"] {
-    text-align: right;
+    text-align: end;
   }
 
   .action-col,
   .sessions-table td[data-col="action"] {
-    width: 48px;
-    text-align: right;
+    width: 84px;
+    text-align: end;
   }
 }
 

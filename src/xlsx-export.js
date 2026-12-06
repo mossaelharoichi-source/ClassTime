@@ -218,19 +218,26 @@ const encoder = new TextEncoder();
     );
 
     const startDataRow = 5;
+    const isSummary = report.mode === 'summary';
     report.rows.forEach((row, index) => {
       const r = startDataRow + index;
       const isAlt = index % 2 === 1;
       const textStyle = isAlt ? 6 : 5;
       const numStyle = isAlt ? 8 : 7;
 
+      const c0 = isSummary ? row.student : row.date;
+      const c1 = isSummary ? (row.level || '') : row.day;
+      const c2 = isSummary ? String(row.sessionsCount) : row.student;
+      const c3 = isSummary ? row.shareText : (row.noteText || row.level || '');
+      const taughtHours = (!isSummary && row.status && row.status !== 'completed') ? 0 : row.hours;
+
       rowsXml.push(
         `<row r="${r}" ht="20" customHeight="1">` +
-        inlineStrCell(`A${r}`, textStyle, row.date) +
-        inlineStrCell(`B${r}`, textStyle, row.day) +
-        inlineStrCell(`C${r}`, textStyle, row.student) +
-        inlineStrCell(`D${r}`, textStyle, row.level) +
-        numberCell(`E${r}`, numStyle, row.hours) +
+        inlineStrCell(`A${r}`, textStyle, c0) +
+        inlineStrCell(`B${r}`, textStyle, c1) +
+        inlineStrCell(`C${r}`, textStyle, c2) +
+        inlineStrCell(`D${r}`, textStyle, c3) +
+        numberCell(`E${r}`, numStyle, taughtHours) +
         `</row>`
       );
     });

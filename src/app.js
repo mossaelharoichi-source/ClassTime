@@ -1,5 +1,5 @@
 import { downloadXlsxReport } from './xlsx-export.js';
-import { downloadPdfReport } from './pdf-export.js';
+import { downloadPdfReport, sharePdfReport } from './pdf-export.js';
 import { downloadBlob } from './download.js';
 import {
   PRESET_THEMES,
@@ -7,6 +7,12 @@ import {
   saveThemeSelection,
   applyThemeToDocument
 } from './theme.js';
+import {
+  UI_STRINGS,
+  loadSavedUiLang,
+  saveUiLang,
+  applyUiLang
+} from './i18n.js';
 import {
   initSupabase,
   getSupabase,
@@ -21,9 +27,23 @@ import {
   updateStudentRecord,
   deleteStudentRecord,
   createSessionRecord,
+  updateSessionRecord,
   deleteSessionRecord,
   importRecordsToCloud
 } from './store.js';
+import {
+  isOfflineLikeError,
+  loadCloudCache,
+  saveCloudCache,
+  loadOfflineQueue,
+  enqueueOfflineOp,
+  flushOfflineQueue,
+  makeTempId,
+  isTempId
+} from './offline-queue.js';
+
+const PROFILE_STORAGE_KEY = 'classtime_profile_v1';
+const ALL_STUDENTS_EXPORT_VALUE = '__ALL__';
 
 const WEEKDAYS = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
@@ -33,18 +53,24 @@ const WEEKDAYS = {
 const REPORT_I18N = {
   fr: {
     title: "Rapport des heures d'enseignement",
+    summaryTitle: "Résumé mensuel des heures d'enseignement",
     headers: ['Date', 'Jour', 'Étudiant', 'Niveau', 'Heures'],
+    summaryHeaders: ['Étudiant', 'Niveau', 'Séances', 'Part', 'Heures'],
     totalLabel: 'Total des heures',
     sessionsLabel: 'Nombre de séances',
     periodLabel: 'Période',
     studentLabel: 'Étudiant',
+    summaryScopeLabel: 'Portée',
+    studentsCountWord: 'étudiants actifs',
     generatedLabel: 'Généré le',
     allDates: 'Toutes les dates',
     fromDate: 'À partir du',
     toDate: "Jusqu'au",
     rangeJoin: 'au',
-    empty: 'Aucune séance enregistrée pour cet étudiant sur cette période.',
+    empty: 'Aucune séance enregistrée sur cette période.',
+    statusLabels: { completed: '', absent: 'Absent', cancelled: 'Annulée' },
     filePrefix: 'rapport',
+    summaryFilePrefix: 'resume-etudiants',
     formatDate: (iso) => {
       const parts = iso.split('-');
       return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
@@ -52,18 +78,24 @@ const REPORT_I18N = {
   },
   en: {
     title: 'Teaching Hours Report',
+    summaryTitle: 'All Students Teaching Summary',
     headers: ['Date', 'Day', 'Student', 'Level', 'Hours'],
+    summaryHeaders: ['Student', 'Level', 'Sessions', 'Share', 'Hours'],
     totalLabel: 'Total Hours',
     sessionsLabel: 'Total Sessions',
     periodLabel: 'Period',
     studentLabel: 'Student',
+    summaryScopeLabel: 'Scope',
+    studentsCountWord: 'active students',
     generatedLabel: 'Generated on',
     allDates: 'All dates',
     fromDate: 'From',
     toDate: 'To',
     rangeJoin: 'to',
-    empty: 'No sessions recorded for this student in this period.',
+    empty: 'No sessions recorded in this period.',
+    statusLabels: { completed: '', absent: 'Absent', cancelled: 'Cancelled' },
     filePrefix: 'teaching-hours',
+    summaryFilePrefix: 'all-students-summary',
     formatDate: (iso) => iso
   }
 };
@@ -72,6 +104,7 @@ const REPORT_I18N = {
 const userControls = document.getElementById('user-controls');
 const userEmailBadge = document.getElementById('user-email-badge');
 const signOutBtn = document.getElementById('sign-out-btn');
+const uiLangButtons = Array.from(document.querySelectorAll('.ui-lang-btn'));
 const setupView = document.getElementById('setup-view');
 const loadingView = document.getElementById('loading-view');
 const authView = document.getElementById('auth-view');
@@ -94,6 +127,7 @@ const themeSwatchesEl = document.getElementById('theme-swatches');
 const themeCustomWrap = document.getElementById('theme-custom-wrap');
 const customThemeInput = document.getElementById('custom-theme-input');
 const themeActiveLabel = document.getElementById('theme-active-label');
+const openSettingsBtn = document.getElementById('open-settings-btn');
 
 // DOM References — Students Roster
 const studentsCountBadge = document.getElementById('students-count-badge');
@@ -109,7 +143,7 @@ const studentSearchInput = document.getElementById('student-search-input');
 const studentsEmpty = document.getElementById('students-empty');
 const studentsList = document.getElementById('students-list');
 
-// DOM References — Log Lesson Modal (+)
+// DOM References — Log / Edit Lesson Modal
 const logLessonDialog = document.getElementById('log-lesson-dialog');
 const lessonForm = document.getElementById('lesson-form');
 const modalStudentAvatar = document.getElementById('modal-student-avatar');
@@ -124,6 +158,7 @@ const entryPrevMonthBtn = document.getElementById('entry-prev-month-btn');
 const entryWeekday = document.getElementById('entry-weekday');
 const entryHours = document.getElementById('entry-hours');
 const entryLevel = document.getElementById('entry-level');
+const entryStatusRadios = Array.from(document.querySelectorAll('input[name="entry-status"]'));
 const quickHoursBtns = Array.from(document.querySelectorAll('.quick-hours .chip'));
 const formError = document.getElementById('form-error');
 
@@ -141,6 +176,7 @@ const reportPreviewCount = document.getElementById('report-preview-count');
 const modalReportLangRadios = Array.from(document.querySelectorAll('input[name="modal-report-lang"]'));
 const modalExportXlsxBtn = document.getElementById('modal-export-xlsx-btn');
 const modalExportPdfBtn = document.getElementById('modal-export-pdf-btn');
+const modalSharePdfBtn = document.getElementById('modal-share-pdf-btn');
 
 // DOM References — Edit Student Modal
 const editStudentDialog = document.getElementById('edit-student-dialog');
@@ -152,6 +188,16 @@ const closeEditStudentBtn = document.getElementById('close-edit-student-btn');
 const cancelEditStudentBtn = document.getElementById('cancel-edit-student-btn');
 const removeStudentBtn = document.getElementById('remove-student-btn');
 const saveStudentEditBtn = editStudentForm.querySelector('button[type="submit"]');
+
+// DOM References — Report & Goal Settings Modal
+const settingsDialog = document.getElementById('settings-dialog');
+const settingsForm = document.getElementById('settings-form');
+const settingTeacherName = document.getElementById('setting-teacher-name');
+const settingTeacherNote = document.getElementById('setting-teacher-note');
+const settingMonthlyGoal = document.getElementById('setting-monthly-goal');
+const closeSettingsBtn = document.getElementById('close-settings-btn');
+const cancelSettingsBtn = document.getElementById('cancel-settings-btn');
+const saveSettingsBtn = document.getElementById('save-settings-btn');
 
 // DOM References — Filters, Summary, Table, Print
 const presetBtns = Array.from(document.querySelectorAll('.preset-group .chip:not(.report-preset-chip)'));
@@ -166,7 +212,12 @@ const showAllBtn = document.getElementById('show-all-btn');
 
 const summaryHours = document.getElementById('summary-hours');
 const summaryCount = document.getElementById('summary-count');
+const summaryWeekHours = document.getElementById('summary-week-hours');
 const summaryMeta = document.getElementById('summary-meta');
+const summaryGoalBtn = document.getElementById('summary-goal-btn');
+const goalProgressWrap = document.getElementById('goal-progress-wrap');
+const goalProgressText = document.getElementById('goal-progress-text');
+const goalProgressFill = document.getElementById('goal-progress-fill');
 
 const emptyState = document.getElementById('empty-state');
 const emptyStateTitle = document.getElementById('empty-state-title');
@@ -178,6 +229,7 @@ const printReportEl = document.getElementById('print-report');
 const reportLangRadios = Array.from(document.querySelectorAll('input[name="report-lang"]'));
 const exportXlsxBtn = document.getElementById('export-xlsx-btn');
 const exportPdfBtn = document.getElementById('export-pdf-btn');
+const sharePdfBtn = document.getElementById('share-pdf-btn');
 
 // Delete Session Dialog
 const deleteDialog = document.getElementById('delete-dialog');
@@ -199,6 +251,7 @@ let students = [];
 let sessions = [];
 let isSyncing = false;
 let activeStudentForLesson = null;
+let editingSession = null;
 let activeStudentForEdit = null;
 let activeStudentForReport = null;
 let pendingDeleteId = null;
@@ -206,7 +259,48 @@ let toastTimer = null;
 let deferredInstallPrompt = null;
 let themeSelection = loadSavedThemeSelection();
 let currentTheme = applyThemeToDocument(themeSelection);
+let currentUiLang = loadSavedUiLang();
+let uiDict = applyUiLang(currentUiLang);
+let teacherProfile = loadSavedProfile();
 const themeSwatchButtons = [];
+
+function loadSavedProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (!raw) return { teacherName: '', teacherNote: '', monthlyGoal: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      teacherName: String(parsed?.teacherName || '').trim(),
+      teacherNote: String(parsed?.teacherNote || '').trim(),
+      monthlyGoal: Number(parsed?.monthlyGoal) > 0 ? Number(parsed.monthlyGoal) : 0
+    };
+  } catch {
+    return { teacherName: '', teacherNote: '', monthlyGoal: 0 };
+  }
+}
+
+function saveProfile(profile) {
+  try {
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
+function syncProfileToCloud() {
+  if (!currentUser) return;
+  const supabase = getSupabase();
+  if (!supabase) return;
+  supabase.auth
+    .updateUser({
+      data: {
+        classtime_theme: themeSelection,
+        classtime_profile: teacherProfile,
+        classtime_ui_lang: currentUiLang
+      }
+    })
+    .catch(() => {});
+}
 
 // Date Utilities (local timezone safe)
 function toIsoDate(date) {
@@ -259,8 +353,15 @@ function formatHours(value) {
   return String(rounded);
 }
 
-function sumHours(list) {
-  const totalHundredths = list.reduce((acc, item) => acc + Math.round(Number(item.hours) * 100), 0);
+function isCompletedSession(s) {
+  return !s.status || s.status === 'completed';
+}
+
+function sumTaughtHours(list) {
+  const totalHundredths = list.reduce(
+    (acc, item) => acc + (isCompletedSession(item) ? Math.round(Number(item.hours) * 100) : 0),
+    0
+  );
   return totalHundredths / 100;
 }
 
@@ -294,6 +395,90 @@ function setRadioValue(radios, value) {
   });
 }
 
+function normalizeNumericText(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u066b,]/g, '.');
+}
+
+// UI Language & Theme Helpers
+function setUiLanguage(lang, { syncCloud = true } = {}) {
+  currentUiLang = lang === 'fr' || lang === 'ar' ? lang : 'en';
+  saveUiLang(currentUiLang);
+  uiDict = applyUiLang(currentUiLang);
+  uiLangButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.uiLang === currentUiLang);
+  });
+  updateSyncStatusText();
+  render();
+  if (syncCloud) syncProfileToCloud();
+}
+
+function updateThemePickerUI() {
+  themeActiveLabel.textContent = currentTheme.label;
+  customThemeInput.value = currentTheme.primary;
+  themeCustomWrap.classList.toggle('is-active', currentTheme.id === 'custom');
+
+  themeSwatchButtons.forEach(({ btn, id }) => {
+    const active = currentTheme.id === id;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function selectTheme(nextSelection, { syncCloud = true } = {}) {
+  themeSelection = {
+    id: nextSelection.id || 'blue',
+    customHex: nextSelection.customHex || themeSelection.customHex || '#1e40af'
+  };
+  currentTheme = applyThemeToDocument(themeSelection);
+  saveThemeSelection(themeSelection);
+  updateThemePickerUI();
+  if (syncCloud) syncProfileToCloud();
+}
+
+function initThemePicker() {
+  for (const preset of PRESET_THEMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-swatch';
+    btn.style.backgroundColor = preset.primary;
+    btn.title = preset.label;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', `${preset.label} theme`);
+    btn.addEventListener('click', () => selectTheme({ id: preset.id, customHex: preset.primary }));
+    themeSwatchesEl.insertBefore(btn, themeCustomWrap);
+    themeSwatchButtons.push({ btn, id: preset.id });
+  }
+
+  customThemeInput.addEventListener('input', (e) => {
+    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: false });
+  });
+  customThemeInput.addEventListener('change', (e) => {
+    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: true });
+  });
+
+  updateThemePickerUI();
+}
+
+function updateSyncStatusText(forcedText = '') {
+  if (!syncStatusNote) return;
+  if (forcedText) {
+    syncStatusNote.textContent = forcedText;
+    return;
+  }
+  const pendingCount = currentUser ? loadOfflineQueue(currentUser.id).length : 0;
+  if (pendingCount > 0) {
+    syncStatusNote.textContent = uiDict.statusSyncPending(pendingCount);
+  } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    syncStatusNote.textContent = uiDict.offlineMode;
+  } else {
+    syncStatusNote.textContent = uiDict.syncedCloud;
+  }
+}
+
 // App Screen & Auth Helpers
 function setAppScreen(screen) {
   setupView.hidden = screen !== 'setup';
@@ -324,87 +509,75 @@ async function syncFromCloud({ silent = false } = {}) {
   if (!currentUser || isSyncing) return;
   isSyncing = true;
   syncNowBtn.disabled = true;
-  syncStatusNote.textContent = 'Syncing with Supabase...';
+  updateSyncStatusText(uiDict.syncingCloud);
 
   try {
+    const flushed = await flushOfflineQueue(currentUser.id);
+    if (flushed.pausedOffline) {
+      throw new Error('Offline');
+    }
+
     const data = await fetchCloudData();
     students = data.students;
     sessions = data.sessions;
-    syncStatusNote.textContent = 'Synced with Supabase';
+    saveCloudCache(currentUser.id, students, sessions);
+    updateSyncStatusText();
     render();
-    if (!silent) {
-      showToast('Synced with Supabase');
+    if (flushed.processed > 0) {
+      showToast(`Synced ${flushed.processed} offline ${flushed.processed === 1 ? 'change' : 'changes'}`);
+    } else if (!silent) {
+      showToast(uiDict.syncedCloud);
     }
   } catch (err) {
-    syncStatusNote.textContent = 'Sync failed — retry when online';
-    showToast(err?.message || 'Could not sync with Supabase');
+    if (isOfflineLikeError(err)) {
+      const cached = loadCloudCache(currentUser.id);
+      if (cached && students.length === 0 && sessions.length === 0) {
+        students = cached.students;
+        sessions = cached.sessions;
+      }
+      updateSyncStatusText();
+      render();
+      if (!silent) showToast(uiDict.offlineMode);
+    } else {
+      updateSyncStatusText(err?.message || 'Sync error');
+      showToast(err?.message || 'Could not sync with Supabase');
+    }
   } finally {
     isSyncing = false;
     syncNowBtn.disabled = false;
   }
 }
 
-// Theme Management (UI + PDF)
-function updateThemePickerUI() {
-  themeActiveLabel.textContent = currentTheme.label;
-  customThemeInput.value = currentTheme.primary;
-  themeCustomWrap.classList.toggle('is-active', currentTheme.id === 'custom');
-
-  themeSwatchButtons.forEach(({ btn, id }) => {
-    const active = currentTheme.id === id;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-checked', String(active));
-  });
-}
-
-function selectTheme(nextSelection, { syncCloud = true } = {}) {
-  themeSelection = {
-    id: nextSelection.id || 'blue',
-    customHex: nextSelection.customHex || themeSelection.customHex || '#1e40af'
-  };
-  currentTheme = applyThemeToDocument(themeSelection);
-  saveThemeSelection(themeSelection);
-  updateThemePickerUI();
-
-  if (syncCloud && currentUser) {
-    const supabase = getSupabase();
-    if (supabase) {
-      supabase.auth.updateUser({ data: { classtime_theme: themeSelection } }).catch(() => {});
-    }
-  }
-}
-
-function initThemePicker() {
-  for (const preset of PRESET_THEMES) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'theme-swatch';
-    btn.style.backgroundColor = preset.primary;
-    btn.title = preset.label;
-    btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-label', `${preset.label} theme`);
-    btn.addEventListener('click', () => selectTheme({ id: preset.id, customHex: preset.primary }));
-    themeSwatchesEl.insertBefore(btn, themeCustomWrap);
-    themeSwatchButtons.push({ btn, id: preset.id });
-  }
-
-  customThemeInput.addEventListener('input', (e) => {
-    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: false });
-  });
-  customThemeInput.addEventListener('change', (e) => {
-    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: true });
-  });
-
-  updateThemePickerUI();
-}
-
 async function enterSignedInState(user) {
   currentUser = user;
   userEmailBadge.textContent = user.email || 'Signed in';
-  const savedCloudTheme = user.user_metadata && user.user_metadata.classtime_theme;
-  if (savedCloudTheme && typeof savedCloudTheme === 'object') {
-    selectTheme(savedCloudTheme, { syncCloud: false });
+
+  const meta = user.user_metadata || {};
+  if (meta.classtime_theme && typeof meta.classtime_theme === 'object') {
+    selectTheme(meta.classtime_theme, { syncCloud: false });
   }
+  if (meta.classtime_profile && typeof meta.classtime_profile === 'object') {
+    teacherProfile = {
+      teacherName: String(meta.classtime_profile.teacherName || '').trim(),
+      teacherNote: String(meta.classtime_profile.teacherNote || '').trim(),
+      monthlyGoal: Number(meta.classtime_profile.monthlyGoal) > 0 ? Number(meta.classtime_profile.monthlyGoal) : 0
+    };
+    saveProfile(teacherProfile);
+  }
+  if (meta.classtime_ui_lang) {
+    setUiLanguage(meta.classtime_ui_lang, { syncCloud: false });
+  }
+
+  const cached = loadCloudCache(user.id);
+  if (cached) {
+    students = cached.students;
+    sessions = cached.sessions;
+    render();
+    setAppScreen('app');
+    syncFromCloud({ silent: true });
+    return;
+  }
+
   setAppScreen('loading');
   await syncFromCloud({ silent: true });
   setAppScreen('app');
@@ -418,6 +591,7 @@ function enterSignedOutState() {
   closeDialog(logLessonDialog);
   closeDialog(studentReportDialog);
   closeDialog(editStudentDialog);
+  closeDialog(settingsDialog);
   closeDialog(deleteDialog);
   authRemember.checked = getStaySignedInPreference();
   setAuthMode('signin');
@@ -526,9 +700,8 @@ function sessionMatchesStudent(session, student) {
   return session.student.trim().toLowerCase() === student.name.trim().toLowerCase();
 }
 
-function getSessionsForStudent(student, from, to, order = 'asc') {
+function getSessionsInRange(from, to, order = 'asc') {
   const list = sessions.filter((s) => {
-    if (!sessionMatchesStudent(s, student)) return false;
     if (from && s.date < from) return false;
     if (to && s.date > to) return false;
     return true;
@@ -546,30 +719,15 @@ function getSessionsForStudent(student, from, to, order = 'asc') {
   return list;
 }
 
-// Filtering & Sorting (Screen Table)
+function getSessionsForStudent(student, from, to, order = 'asc') {
+  return getSessionsInRange(from, to, order).filter((s) => sessionMatchesStudent(s, student));
+}
+
 function getFilteredSessions(order = 'desc') {
-  const from = filterFrom.value;
-  const to = filterTo.value;
   const query = filterStudent.value.trim().toLowerCase();
-
-  const filtered = sessions.filter((s) => {
-    if (from && s.date < from) return false;
-    if (to && s.date > to) return false;
-    if (query && !s.student.toLowerCase().includes(query)) return false;
-    return true;
-  });
-
-  filtered.sort((a, b) => {
-    const dateCmp = order === 'asc'
-      ? a.date.localeCompare(b.date)
-      : b.date.localeCompare(a.date);
-    if (dateCmp !== 0) return dateCmp;
-    return order === 'asc'
-      ? (a.createdAt || '').localeCompare(b.createdAt || '')
-      : (b.createdAt || '').localeCompare(a.createdAt || '');
-  });
-
-  return filtered;
+  return getSessionsInRange(filterFrom.value, filterTo.value, order).filter(
+    (s) => !query || s.student.toLowerCase().includes(query)
+  );
 }
 
 function updateEntryWeekday() {
@@ -577,16 +735,8 @@ function updateEntryWeekday() {
   entryWeekday.textContent = name || 'Invalid date';
 }
 
-function normalizeHoursText(raw) {
-  return String(raw || '')
-    .trim()
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[\u066b,]/g, '.');
-}
-
 function syncQuickHourChips() {
-  const raw = normalizeHoursText(entryHours.value);
+  const raw = normalizeNumericText(entryHours.value);
   const val = parseFloat(raw);
   quickHoursBtns.forEach((btn) => {
     const btnVal = parseFloat(btn.dataset.hours);
@@ -637,6 +787,13 @@ function refreshStudentSelectors() {
     : 'Select a student...';
   exportStudentSelect.appendChild(placeholder);
 
+  if (allStudents.length > 0) {
+    const allOpt = document.createElement('option');
+    allOpt.value = ALL_STUDENTS_EXPORT_VALUE;
+    allOpt.textContent = uiDict.allStudentsSummaryOpt;
+    exportStudentSelect.appendChild(allOpt);
+  }
+
   for (const st of allStudents) {
     const opt = document.createElement('option');
     opt.value = st.name;
@@ -652,13 +809,19 @@ function refreshStudentSelectors() {
       exportStudentSelect.value = exact.name;
     } else if (partial.length === 1) {
       exportStudentSelect.value = partial[0].name;
-    } else if (allStudents.some((st) => st.name === previousExportVal)) {
+    } else if (
+      previousExportVal === ALL_STUDENTS_EXPORT_VALUE ||
+      allStudents.some((st) => st.name === previousExportVal)
+    ) {
       exportStudentSelect.value = previousExportVal;
     }
-  } else if (allStudents.some((st) => st.name === previousExportVal)) {
+  } else if (
+    previousExportVal === ALL_STUDENTS_EXPORT_VALUE ||
+    allStudents.some((st) => st.name === previousExportVal)
+  ) {
     exportStudentSelect.value = previousExportVal;
-  } else if (allStudents.length === 1) {
-    exportStudentSelect.value = allStudents[0].name;
+  } else if (allStudents.length > 0) {
+    exportStudentSelect.value = ALL_STUDENTS_EXPORT_VALUE;
   }
 }
 
@@ -691,7 +854,9 @@ function renderStudents() {
     if (to && s.date > to) continue;
     const key = s.studentId || s.student.trim().toLowerCase();
     const entry = statsByKey.get(key) || { hundredths: 0, count: 0 };
-    entry.hundredths += Math.round(Number(s.hours) * 100);
+    if (isCompletedSession(s)) {
+      entry.hundredths += Math.round(Number(s.hours) * 100);
+    }
     entry.count += 1;
     statsByKey.set(key, entry);
   }
@@ -804,15 +969,33 @@ function buildPeriodLabel(lang, from, to) {
   return t.allDates;
 }
 
+function renderGoalProgress() {
+  const goal = Number(teacherProfile.monthlyGoal);
+  if (!goal || goal <= 0) {
+    goalProgressWrap.hidden = true;
+    return;
+  }
+
+  const monthHours = sumTaughtHours(getSessionsInRange(getMonthStartIso(), getTodayIso(), 'asc'));
+  const pct = Math.min(100, Math.round((monthHours / goal) * 100));
+  goalProgressText.textContent = `${formatHours(monthHours)} / ${formatHours(goal)} h (${pct}%)`;
+  goalProgressFill.style.width = `${pct}%`;
+  goalProgressWrap.hidden = false;
+}
+
 function render() {
   renderStudents();
   refreshStudentSelectors();
 
   const filtered = getFilteredSessions('desc');
-  const total = sumHours(filtered);
+  const total = sumTaughtHours(filtered);
+  const weekRange = getWeekRange();
+  const weekHours = sumTaughtHours(getSessionsInRange(weekRange.from, weekRange.to, 'asc'));
 
   summaryHours.textContent = `${formatHours(total)} h`;
   summaryCount.textContent = String(filtered.length);
+  summaryWeekHours.textContent = `${formatHours(weekHours)} h`;
+  renderGoalProgress();
 
   const periodParts = [];
   if (filterFrom.value && filterTo.value) {
@@ -849,9 +1032,15 @@ function render() {
     tableWrap.hidden = false;
     emptyState.hidden = true;
 
+    const statusBadgeText = {
+      absent: uiDict.statusAbsent,
+      cancelled: uiDict.statusCancelled
+    };
+
     for (const session of filtered) {
       const tr = document.createElement('tr');
       const dayEn = getWeekdayName(session.date, 'en');
+      const status = session.status || 'completed';
 
       const tdDate = document.createElement('td');
       tdDate.dataset.col = 'date';
@@ -868,7 +1057,15 @@ function render() {
 
       const tdStudent = document.createElement('td');
       tdStudent.dataset.col = 'student';
-      tdStudent.textContent = session.student;
+      const stuText = document.createElement('span');
+      stuText.textContent = session.student;
+      tdStudent.appendChild(stuText);
+      if (status !== 'completed') {
+        const pill = document.createElement('span');
+        pill.className = `status-pill is-${status}`;
+        pill.textContent = statusBadgeText[status] || status;
+        tdStudent.appendChild(pill);
+      }
 
       const tdLevel = document.createElement('td');
       tdLevel.dataset.col = 'level';
@@ -877,50 +1074,76 @@ function render() {
       const tdHours = document.createElement('td');
       tdHours.dataset.col = 'hours';
       const badge = document.createElement('span');
-      badge.className = 'hours-badge';
+      badge.className = status === 'completed' ? 'hours-badge' : 'hours-badge is-muted';
       badge.textContent = `${formatHours(session.hours)} h`;
       tdHours.appendChild(badge);
 
       const tdAction = document.createElement('td');
       tdAction.dataset.col = 'action';
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'session-actions-cell';
+
+      const editSessBtn = document.createElement('button');
+      editSessBtn.type = 'button';
+      editSessBtn.className = 'edit-session-btn';
+      editSessBtn.setAttribute('aria-label', `Edit session for ${session.student} on ${session.date}`);
+      editSessBtn.title = 'Edit session';
+      editSessBtn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+      editSessBtn.addEventListener('click', () => {
+        const matchedStu =
+          students.find((st) => st.id === session.studentId) || {
+            id: session.studentId || '',
+            name: session.student,
+            level: session.level || ''
+          };
+        openLogLessonModal(matchedStu, session);
+      });
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'delete-btn';
       delBtn.setAttribute('aria-label', `Delete session for ${session.student} on ${session.date}`);
       delBtn.title = 'Delete session';
       delBtn.innerHTML =
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
       delBtn.addEventListener('click', () => openDeleteConfirm(session));
-      tdAction.appendChild(delBtn);
+
+      actionWrap.append(editSessBtn, delBtn);
+      tdAction.appendChild(actionWrap);
 
       tr.append(tdDate, tdDay, tdStudent, tdLevel, tdHours, tdAction);
       sessionsTbody.appendChild(tr);
     }
   }
 
-  const defaultExportStudent = resolveSelectedExportStudent();
   renderPrintReport(
-    defaultExportStudent,
+    resolveSelectedExportTarget(),
     filterFrom.value,
     filterTo.value,
     getSelectedRadioValue(reportLangRadios, 'fr')
   );
 }
 
-function resolveSelectedExportStudent() {
-  const selectedName = exportStudentSelect.value;
-  if (!selectedName) return null;
+function resolveSelectedExportTarget() {
+  const selectedVal = exportStudentSelect.value;
+  if (!selectedVal) return null;
+  if (selectedVal === ALL_STUDENTS_EXPORT_VALUE) {
+    return { mode: 'summary' };
+  }
   const allStudents = getAllReportableStudents();
-  return allStudents.find((st) => st.name === selectedName) || { id: '', name: selectedName, level: '' };
+  const student = allStudents.find((st) => st.name === selectedVal) || { id: '', name: selectedVal, level: '' };
+  return { mode: 'student', student };
 }
 
-// Individual Student Report Builder (shared by Excel and Print/PDF)
+// Report Builders (Individual Student + All-Students Summary)
 function buildStudentReportData(student, from, to, lang) {
   const t = REPORT_I18N[lang] || REPORT_I18N.fr;
   const chronological = student
     ? getSessionsForStudent(student, from, to, 'asc')
     : [];
-  const totalHours = sumHours(chronological);
+  const totalHours = sumTaughtHours(chronological);
+  const completedCount = chronological.filter(isCompletedSession).length;
   const periodText = buildPeriodLabel(lang, from, to);
   const studentName = student ? student.name : '';
 
@@ -928,18 +1151,33 @@ function buildStudentReportData(student, from, to, lang) {
   const metaParts = [
     `${t.periodLabel}${colon}${periodText}`,
     ...(studentName ? [`${t.studentLabel}${colon}${studentName}`] : []),
-    `${t.sessionsLabel}${colon}${chronological.length}`
+    `${t.sessionsLabel}${colon}${completedCount}`
   ];
 
-  const rows = chronological.map((s) => ({
-    date: t.formatDate(s.date),
-    day: getWeekdayName(s.date, lang),
-    student: s.student,
-    level: s.level || '',
-    hours: s.hours
-  }));
+  const rows = chronological.map((s) => {
+    const status = s.status || 'completed';
+    const statusLabel = t.statusLabels[status] || '';
+    const baseLevel = s.level || '';
+    const noteText = statusLabel
+      ? baseLevel
+        ? `${baseLevel} (${statusLabel})`
+        : statusLabel
+      : baseLevel;
+
+    return {
+      date: t.formatDate(s.date),
+      day: getWeekdayName(s.date, lang),
+      student: s.student,
+      level: baseLevel,
+      noteText,
+      status,
+      statusLabel,
+      hours: s.hours
+    };
+  });
 
   return {
+    mode: 'student',
     lang,
     title: studentName ? `${t.title} — ${studentName}` : t.title,
     sheetName: studentName || t.headers[2],
@@ -957,12 +1195,94 @@ function buildStudentReportData(student, from, to, lang) {
     filePrefix: studentName ? `${t.filePrefix}-${slugifyName(studentName)}` : t.filePrefix,
     rows,
     totalHours,
-    totalSessions: chronological.length
+    totalSessions: completedCount
   };
 }
 
-function renderPrintReport(student, from, to, lang) {
-  const report = buildStudentReportData(student, from, to, lang);
+function buildAllStudentsReportData(from, to, lang) {
+  const t = REPORT_I18N[lang] || REPORT_I18N.fr;
+  const inRange = getSessionsInRange(from, to, 'asc');
+  const totalHours = sumTaughtHours(inRange);
+  const completedSessions = inRange.filter(isCompletedSession);
+  const periodText = buildPeriodLabel(lang, from, to);
+
+  const levelByKey = new Map();
+  for (const st of students) {
+    levelByKey.set(st.id, st.level || '');
+    levelByKey.set(st.name.trim().toLowerCase(), st.level || '');
+  }
+
+  const grouped = new Map();
+  for (const s of inRange) {
+    const key = s.student.trim().toLowerCase();
+    const existing = grouped.get(key) || {
+      student: s.student.trim(),
+      level: levelByKey.get(s.studentId) || levelByKey.get(key) || s.level || '',
+      sessionsCount: 0,
+      hundredths: 0
+    };
+    if (isCompletedSession(s)) {
+      existing.sessionsCount += 1;
+      existing.hundredths += Math.round(Number(s.hours) * 100);
+    }
+    grouped.set(key, existing);
+  }
+
+  const rows = Array.from(grouped.values())
+    .filter((r) => r.sessionsCount > 0 || r.hundredths > 0)
+    .sort((a, b) => a.student.localeCompare(b.student))
+    .map((r) => {
+      const hours = r.hundredths / 100;
+      const share = totalHours > 0 ? Math.round((hours / totalHours) * 100) : 0;
+      return {
+        student: r.student,
+        level: r.level,
+        sessionsCount: r.sessionsCount,
+        shareText: `${share}%`,
+        hours
+      };
+    });
+
+  const colon = lang === 'fr' ? ' : ' : ': ';
+  const metaParts = [
+    `${t.periodLabel}${colon}${periodText}`,
+    `${t.sessionsLabel}${colon}${completedSessions.length}`
+  ];
+
+  return {
+    mode: 'summary',
+    lang,
+    title: t.summaryTitle,
+    sheetName: t.summaryHeaders[0],
+    headers: t.summaryHeaders,
+    totalLabel: t.totalLabel,
+    sessionsLabel: t.sessionsLabel,
+    periodLabel: t.periodLabel,
+    periodText,
+    summaryScopeLabel: t.summaryScopeLabel,
+    studentsCountWord: t.studentsCountWord,
+    activeStudentsCount: rows.length,
+    generatedText: `${t.generatedLabel} ${t.formatDate(getTodayIso())}`,
+    metaLine: metaParts.join('  |  '),
+    emptyText: t.empty,
+    filePrefix: t.summaryFilePrefix,
+    rows,
+    totalHours,
+    totalSessions: completedSessions.length
+  };
+}
+
+function buildReportForTarget(target, from, to, lang) {
+  if (!target || target.mode === 'summary') {
+    return buildAllStudentsReportData(from, to, lang);
+  }
+  return buildStudentReportData(target.student, from, to, lang);
+}
+
+function renderPrintReport(target, from, to, lang) {
+  const report = target && target.mode === 'summary'
+    ? buildAllStudentsReportData(from, to, lang)
+    : buildStudentReportData(target ? target.student : null, from, to, lang);
   const colon = lang === 'fr' ? ' : ' : ': ';
 
   printReportEl.innerHTML = '';
@@ -978,6 +1298,9 @@ function renderPrintReport(student, from, to, lang) {
   const metaItems = [`${report.periodLabel}${colon}${report.periodText}`];
   if (report.studentName) {
     metaItems.push(`${report.studentLabel}${colon}${report.studentName}`);
+  }
+  if (teacherProfile.teacherName) {
+    metaItems.push(teacherProfile.teacherName);
   }
   metaItems.push(report.generatedText);
   metaEl.textContent = metaItems.join('  ·  ');
@@ -1021,7 +1344,9 @@ function renderPrintReport(student, from, to, lang) {
   report.headers.forEach((text, i) => {
     const th = document.createElement('th');
     th.textContent = text;
-    if (i === 4) th.className = 'print-num';
+    if (i === 4 || (report.mode === 'summary' && (i === 2 || i === 3))) {
+      th.className = 'print-num';
+    }
     headRow.appendChild(th);
   });
   thead.appendChild(headRow);
@@ -1029,10 +1354,15 @@ function renderPrintReport(student, from, to, lang) {
   const tbody = document.createElement('tbody');
   report.rows.forEach((r) => {
     const tr = document.createElement('tr');
-    [r.date, r.day, r.student, r.level, formatHours(r.hours)].forEach((val, i) => {
+    const cells = report.mode === 'summary'
+      ? [r.student, r.level || '—', String(r.sessionsCount), r.shareText, formatHours(r.hours)]
+      : [r.date, r.day, r.student, r.noteText || r.level || '—', r.status !== 'completed' ? '0' : formatHours(r.hours)];
+    cells.forEach((val, i) => {
       const td = document.createElement('td');
       td.textContent = val;
-      if (i === 4) td.className = 'print-num';
+      if (i === 4 || (report.mode === 'summary' && (i === 2 || i === 3))) {
+        td.className = 'print-num';
+      }
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -1062,18 +1392,26 @@ function buildExportFilename(prefix, from, to, ext) {
   return `${prefix}-${startPart}_${endPart}.${ext}`;
 }
 
-function triggerExcelExport(student, from, to, lang) {
-  const report = buildStudentReportData(student, from, to, lang);
+function triggerExcelExport(target, from, to, lang) {
+  const report = buildReportForTarget(target, from, to, lang);
   const filename = buildExportFilename(report.filePrefix, from, to, 'xlsx');
   downloadXlsxReport(report, filename);
   showToast(`Downloaded ${filename}`);
 }
 
-function triggerPdfExport(student, from, to, lang) {
-  const report = buildStudentReportData(student, from, to, lang);
+function triggerPdfExport(target, from, to, lang) {
+  const report = buildReportForTarget(target, from, to, lang);
   const filename = buildExportFilename(report.filePrefix, from, to, 'pdf');
-  downloadPdfReport(report, filename, currentTheme);
+  downloadPdfReport(report, filename, currentTheme, teacherProfile);
   showToast(`Downloaded ${filename}`);
+}
+
+async function triggerPdfShare(target, from, to, lang) {
+  const report = buildReportForTarget(target, from, to, lang);
+  const filename = buildExportFilename(report.filePrefix, from, to, 'pdf');
+  const res = await sharePdfReport(report, filename, currentTheme, teacherProfile);
+  if (res.cancelled) return;
+  showToast(res.shared ? `Shared ${filename}` : `Downloaded ${filename}`);
 }
 
 // Feedback & Modal Helpers
@@ -1112,7 +1450,7 @@ function closeDialog(dialog) {
   }
 }
 
-// Student Account Actions
+// Student Account Actions (Online + Offline Queue)
 async function handleCreateStudent(e) {
   e.preventDefault();
   if (!currentUser) return;
@@ -1138,19 +1476,37 @@ async function handleCreateStudent(e) {
   saveStudentBtn.textContent = 'Saving...';
 
   try {
-    const created = await createStudentRecord(currentUser.id, { name, level });
+    let created;
+    if (navigator.onLine === false) {
+      throw new Error('Failed to fetch');
+    }
+    created = await createStudentRecord(currentUser.id, { name, level });
     students.push(created);
-    newStudentName.value = '';
-    newStudentLevel.value = '';
-    newStudentForm.hidden = true;
-    render();
+    saveCloudCache(currentUser.id, students, sessions);
     showToast(`Added student ${created.name} — tap + to log hours`);
   } catch (err) {
-    showError(studentFormError, err?.message || 'Could not save student.');
-  } finally {
-    saveStudentBtn.disabled = false;
-    saveStudentBtn.textContent = 'Save Student';
+    if (isOfflineLikeError(err)) {
+      const tempId = makeTempId('stu');
+      const created = { id: tempId, name, level, createdAt: new Date().toISOString() };
+      students.push(created);
+      enqueueOfflineOp(currentUser.id, { type: 'create_student', tempId, payload: { name, level } });
+      saveCloudCache(currentUser.id, students, sessions);
+      updateSyncStatusText();
+      showToast(`Saved ${name} offline — will sync when online`);
+    } else {
+      showError(studentFormError, err?.message || 'Could not save student.');
+      saveStudentBtn.disabled = false;
+      saveStudentBtn.textContent = uiDict.saveStudent;
+      return;
+    }
   }
+
+  newStudentName.value = '';
+  newStudentLevel.value = '';
+  newStudentForm.hidden = true;
+  render();
+  saveStudentBtn.disabled = false;
+  saveStudentBtn.textContent = uiDict.saveStudent;
 }
 
 function openEditStudentModal(student) {
@@ -1189,40 +1545,58 @@ async function handleSaveStudentEdit(e) {
   removeStudentBtn.disabled = true;
   saveStudentEditBtn.textContent = 'Saving...';
 
-  try {
-    const oldName = activeStudentForEdit.name;
-    const updated = await updateStudentRecord(currentUser.id, activeStudentForEdit.id, {
-      name,
-      level,
-      oldName
-    });
+  const oldName = activeStudentForEdit.name;
+  const studentId = activeStudentForEdit.id;
 
-    activeStudentForEdit.name = updated.name;
-    activeStudentForEdit.level = updated.level;
-
-    if (oldName !== updated.name) {
+  const applyLocalStudentEdit = (updatedName, updatedLevel) => {
+    activeStudentForEdit.name = updatedName;
+    activeStudentForEdit.level = updatedLevel;
+    if (oldName !== updatedName) {
       sessions.forEach((sess) => {
         if (
-          sess.studentId === updated.id ||
+          sess.studentId === studentId ||
           (!sess.studentId && sess.student.trim().toLowerCase() === oldName.toLowerCase())
         ) {
-          sess.student = updated.name;
-          sess.studentId = updated.id;
+          sess.student = updatedName;
+          sess.studentId = studentId;
         }
       });
     }
+    saveCloudCache(currentUser.id, students, sessions);
+  };
 
-    closeDialog(editStudentDialog);
-    activeStudentForEdit = null;
-    render();
+  try {
+    if (navigator.onLine === false || isTempId(studentId)) {
+      throw new Error('Failed to fetch');
+    }
+    const updated = await updateStudentRecord(currentUser.id, studentId, { name, level, oldName });
+    applyLocalStudentEdit(updated.name, updated.level);
     showToast('Student updated');
   } catch (err) {
-    showError(editStudentError, err?.message || 'Could not update student.');
-  } finally {
-    saveStudentEditBtn.disabled = false;
-    removeStudentBtn.disabled = false;
-    saveStudentEditBtn.textContent = 'Save';
+    if (isOfflineLikeError(err)) {
+      applyLocalStudentEdit(name, level);
+      enqueueOfflineOp(currentUser.id, {
+        type: 'update_student',
+        studentId,
+        payload: { name, level, oldName }
+      });
+      updateSyncStatusText();
+      showToast('Updated offline — will sync when online');
+    } else {
+      showError(editStudentError, err?.message || 'Could not update student.');
+      saveStudentEditBtn.disabled = false;
+      removeStudentBtn.disabled = false;
+      saveStudentEditBtn.textContent = uiDict.save;
+      return;
+    }
   }
+
+  closeDialog(editStudentDialog);
+  activeStudentForEdit = null;
+  render();
+  saveStudentEditBtn.disabled = false;
+  removeStudentBtn.disabled = false;
+  saveStudentEditBtn.textContent = uiDict.save;
 }
 
 async function handleRemoveStudent() {
@@ -1231,50 +1605,81 @@ async function handleRemoveStudent() {
   removeStudentBtn.disabled = true;
   saveStudentEditBtn.disabled = true;
 
-  try {
-    await deleteStudentRecord(currentUser.id, removed.id);
+  const applyLocalDelete = () => {
     students = students.filter((s) => s.id !== removed.id);
     sessions.forEach((sess) => {
-      if (sess.studentId === removed.id) {
-        sess.studentId = '';
-      }
+      if (sess.studentId === removed.id) sess.studentId = '';
     });
-    closeDialog(editStudentDialog);
-    activeStudentForEdit = null;
-    render();
+    saveCloudCache(currentUser.id, students, sessions);
+  };
+
+  try {
+    if (navigator.onLine === false || isTempId(removed.id)) {
+      throw new Error('Failed to fetch');
+    }
+    await deleteStudentRecord(currentUser.id, removed.id);
+    applyLocalDelete();
     showToast(`Removed ${removed.name} from students list`);
   } catch (err) {
-    showError(editStudentError, err?.message || 'Could not remove student.');
-  } finally {
-    removeStudentBtn.disabled = false;
-    saveStudentEditBtn.disabled = false;
+    if (isOfflineLikeError(err)) {
+      applyLocalDelete();
+      enqueueOfflineOp(currentUser.id, { type: 'delete_student', studentId: removed.id });
+      updateSyncStatusText();
+      showToast(`Removed ${removed.name} offline — will sync when online`);
+    } else {
+      showError(editStudentError, err?.message || 'Could not remove student.');
+      removeStudentBtn.disabled = false;
+      saveStudentEditBtn.disabled = false;
+      return;
+    }
   }
+
+  closeDialog(editStudentDialog);
+  activeStudentForEdit = null;
+  render();
+  removeStudentBtn.disabled = false;
+  saveStudentEditBtn.disabled = false;
 }
 
-// "+" Quick Log Lesson Modal Actions
-function openLogLessonModal(student) {
+// "+" Quick Log / Edit Lesson Modal Actions
+function openLogLessonModal(student, sessionToEdit = null) {
   activeStudentForLesson = student;
+  editingSession = sessionToEdit;
   clearError(formError);
 
   modalStudentAvatar.textContent = getInitials(student.name);
-  logLessonTitle.textContent = student.name;
+  logLessonTitle.textContent = sessionToEdit
+    ? `${uiDict.editLessonTitle}: ${student.name}`
+    : student.name;
   modalStudentSubtitle.textContent = student.level
     ? `Profile: ${student.level}`
     : 'Select date & teaching duration';
 
-  const today = getTodayIso();
-  if (filterTo.value && today > filterTo.value) {
-    entryDate.value = filterTo.value;
-  } else if (filterFrom.value && today < filterFrom.value) {
-    entryDate.value = filterFrom.value;
+  if (sessionToEdit) {
+    entryDate.value = sessionToEdit.date;
+    entryHours.value = String(sessionToEdit.hours);
+    entryLevel.value = sessionToEdit.level || '';
+    setRadioValue(entryStatusRadios, sessionToEdit.status || 'completed');
+    saveAddAnotherBtn.hidden = true;
+    saveLessonBtn.textContent = uiDict.saveChanges;
   } else {
-    entryDate.value = today;
+    const today = getTodayIso();
+    if (filterTo.value && today > filterTo.value) {
+      entryDate.value = filterTo.value;
+    } else if (filterFrom.value && today < filterFrom.value) {
+      entryDate.value = filterFrom.value;
+    } else {
+      entryDate.value = today;
+    }
+    entryHours.value = '';
+    entryLevel.value = student.level || '';
+    setRadioValue(entryStatusRadios, 'completed');
+    saveAddAnotherBtn.hidden = false;
+    saveLessonBtn.textContent = uiDict.saveHours;
   }
-  updateEntryWeekday();
-  entryHours.value = '';
-  entryLevel.value = student.level || '';
-  syncQuickHourChips();
 
+  updateEntryWeekday();
+  syncQuickHourChips();
   openDialog(logLessonDialog);
 }
 
@@ -1284,7 +1689,8 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
 
   const dateVal = entryDate.value;
   const levelVal = entryLevel.value.trim();
-  const rawHoursText = normalizeHoursText(entryHours.value);
+  const statusVal = getSelectedRadioValue(entryStatusRadios, 'completed');
+  const rawHoursText = normalizeNumericText(entryHours.value);
   const isNumericFormat = /^(\d+(\.\d+)?|\.\d+)$/.test(rawHoursText);
   const hoursVal = isNumericFormat ? Math.round(parseFloat(rawHoursText) * 100) / 100 : NaN;
 
@@ -1301,23 +1707,67 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
 
   saveLessonBtn.disabled = true;
   saveAddAnotherBtn.disabled = true;
-  const activeBtn = keepOpen ? saveAddAnotherBtn : saveLessonBtn;
+  const activeBtn = keepOpen && !editingSession ? saveAddAnotherBtn : saveLessonBtn;
   const originalLabel = activeBtn.textContent;
   activeBtn.textContent = 'Saving...';
 
+  const studentName = activeStudentForLesson.name;
+  let savedOffline = false;
+
   try {
-    const studentName = activeStudentForLesson.name;
-    const created = await createSessionRecord(currentUser.id, {
-      studentId: activeStudentForLesson.id,
-      date: dateVal,
-      student: studentName,
-      level: levelVal,
-      hours: hoursVal
-    });
+    if (editingSession) {
+      const targetId = editingSession.id;
+      const payload = { date: dateVal, level: levelVal, hours: hoursVal, status: statusVal };
 
-    sessions.unshift(created);
+      try {
+        if (navigator.onLine === false || isTempId(targetId)) {
+          throw new Error('Failed to fetch');
+        }
+        const updated = await updateSessionRecord(currentUser.id, targetId, payload);
+        Object.assign(editingSession, updated);
+      } catch (err) {
+        if (!isOfflineLikeError(err)) throw err;
+        savedOffline = true;
+        Object.assign(editingSession, payload);
+        enqueueOfflineOp(currentUser.id, { type: 'update_session', sessionId: targetId, payload });
+      }
+    } else {
+      const payload = {
+        studentId: activeStudentForLesson.id,
+        date: dateVal,
+        student: studentName,
+        level: levelVal,
+        hours: hoursVal,
+        status: statusVal
+      };
 
-    // Ensure saved lesson (including past-month dates) is immediately visible in current view
+      try {
+        if (navigator.onLine === false || isTempId(activeStudentForLesson.id)) {
+          throw new Error('Failed to fetch');
+        }
+        const created = await createSessionRecord(currentUser.id, payload);
+        sessions.unshift(created);
+      } catch (err) {
+        if (!isOfflineLikeError(err)) throw err;
+        savedOffline = true;
+        const tempId = makeTempId('ses');
+        sessions.unshift({
+          id: tempId,
+          studentId: activeStudentForLesson.id,
+          date: dateVal,
+          student: studentName,
+          level: levelVal,
+          hours: hoursVal,
+          status: statusVal,
+          createdAt: new Date().toISOString()
+        });
+        enqueueOfflineOp(currentUser.id, { type: 'create_session', tempId, payload });
+      }
+    }
+
+    saveCloudCache(currentUser.id, students, sessions);
+    updateSyncStatusText();
+
     if (filterFrom.value && dateVal < filterFrom.value) {
       filterFrom.value = dateVal;
     }
@@ -1331,19 +1781,31 @@ async function saveLessonFromModal({ keepOpen = false } = {}) {
       filterStudent.value.trim() &&
       !studentName.toLowerCase().includes(filterStudent.value.trim().toLowerCase());
 
-    if (keepOpen) {
+    if (keepOpen && !editingSession) {
       entryHours.value = '';
       syncQuickHourChips();
       entryHours.focus();
-      showToast(`Saved ${formatHours(hoursVal)} h — ready for next lesson`);
+      showToast(
+        savedOffline
+          ? `Saved ${formatHours(hoursVal)} h offline — ready for next`
+          : `Saved ${formatHours(hoursVal)} h — ready for next lesson`
+      );
     } else {
+      const wasEditing = Boolean(editingSession);
       closeDialog(logLessonDialog);
       activeStudentForLesson = null;
-      showToast(
-        filteredOutByName
-          ? 'Lesson saved! Clear student filter to view it.'
-          : `Saved ${formatHours(hoursVal)} h for ${studentName}`
-      );
+      editingSession = null;
+      if (savedOffline) {
+        showToast('Saved offline — will sync when online');
+      } else if (wasEditing) {
+        showToast('Session updated');
+      } else {
+        showToast(
+          filteredOutByName
+            ? 'Lesson saved! Clear student filter to view it.'
+            : `Saved ${formatHours(hoursVal)} h for ${studentName}`
+        );
+      }
     }
   } catch (err) {
     showError(formError, err?.message || 'Could not save lesson.');
@@ -1371,11 +1833,11 @@ function updateStudentReportPreview() {
   });
 
   const list = getSessionsForStudent(activeStudentForReport, from, to, 'asc');
-  reportPreviewHours.textContent = `${formatHours(sumHours(list))} h`;
-  reportPreviewCount.textContent = String(list.length);
+  reportPreviewHours.textContent = `${formatHours(sumTaughtHours(list))} h`;
+  reportPreviewCount.textContent = String(list.filter(isCompletedSession).length);
 
   const lang = getSelectedRadioValue(modalReportLangRadios, 'fr');
-  renderPrintReport(activeStudentForReport, from, to, lang);
+  renderPrintReport({ mode: 'student', student: activeStudentForReport }, from, to, lang);
 }
 
 function openStudentReportModal(student) {
@@ -1392,6 +1854,32 @@ function openStudentReportModal(student) {
 
   updateStudentReportPreview();
   openDialog(studentReportDialog);
+}
+
+// Settings Modal (Teacher Profile + Monthly Goal)
+function openSettingsModal() {
+  settingTeacherName.value = teacherProfile.teacherName;
+  settingTeacherNote.value = teacherProfile.teacherNote;
+  settingMonthlyGoal.value = teacherProfile.monthlyGoal > 0 ? String(teacherProfile.monthlyGoal) : '';
+  openDialog(settingsDialog);
+  settingTeacherName.focus();
+}
+
+function handleSaveSettings(e) {
+  e.preventDefault();
+  const rawGoal = normalizeNumericText(settingMonthlyGoal.value);
+  const parsedGoal = rawGoal ? parseFloat(rawGoal) : 0;
+
+  teacherProfile = {
+    teacherName: settingTeacherName.value.trim(),
+    teacherNote: settingTeacherNote.value.trim(),
+    monthlyGoal: Number.isFinite(parsedGoal) && parsedGoal > 0 ? Math.min(5000, Math.round(parsedGoal * 100) / 100) : 0
+  };
+  saveProfile(teacherProfile);
+  syncProfileToCloud();
+  closeDialog(settingsDialog);
+  render();
+  showToast('Report & goal settings saved');
 }
 
 // Delete Session
@@ -1412,19 +1900,37 @@ async function confirmDelete() {
   confirmDeleteBtn.disabled = true;
   confirmDeleteBtn.textContent = 'Deleting...';
 
-  try {
-    await deleteSessionRecord(currentUser.id, idToDelete);
+  const applyLocalDelete = () => {
     sessions = sessions.filter((s) => s.id !== idToDelete);
     pendingDeleteId = null;
-    closeDialog(deleteDialog);
-    render();
+    saveCloudCache(currentUser.id, students, sessions);
+  };
+
+  try {
+    if (navigator.onLine === false || isTempId(idToDelete)) {
+      throw new Error('Failed to fetch');
+    }
+    await deleteSessionRecord(currentUser.id, idToDelete);
+    applyLocalDelete();
     showToast('Session deleted');
   } catch (err) {
-    showToast(err?.message || 'Could not delete session');
-  } finally {
-    confirmDeleteBtn.disabled = false;
-    confirmDeleteBtn.textContent = 'Delete';
+    if (isOfflineLikeError(err)) {
+      applyLocalDelete();
+      enqueueOfflineOp(currentUser.id, { type: 'delete_session', sessionId: idToDelete });
+      updateSyncStatusText();
+      showToast('Deleted offline — will sync when online');
+    } else {
+      showToast(err?.message || 'Could not delete session');
+      confirmDeleteBtn.disabled = false;
+      confirmDeleteBtn.textContent = uiDict.deleteBtn;
+      return;
+    }
   }
+
+  closeDialog(deleteDialog);
+  render();
+  confirmDeleteBtn.disabled = false;
+  confirmDeleteBtn.textContent = uiDict.deleteBtn;
 }
 
 function applyDefaultFilters() {
@@ -1435,12 +1941,25 @@ function applyDefaultFilters() {
   render();
 }
 
-// Event Listeners — Auth & Sync
+// Event Listeners — Auth, Language, Settings & Sync
 authTabSignin.addEventListener('click', () => setAuthMode('signin'));
 authTabSignup.addEventListener('click', () => setAuthMode('signup'));
 authForm.addEventListener('submit', handleAuthSubmit);
 signOutBtn.addEventListener('click', handleSignOut);
 syncNowBtn.addEventListener('click', () => syncFromCloud({ silent: false }));
+
+uiLangButtons.forEach((btn) => {
+  btn.addEventListener('click', () => setUiLanguage(btn.dataset.uiLang));
+});
+
+openSettingsBtn.addEventListener('click', openSettingsModal);
+summaryGoalBtn.addEventListener('click', openSettingsModal);
+settingsForm.addEventListener('submit', handleSaveSettings);
+closeSettingsBtn.addEventListener('click', () => closeDialog(settingsDialog));
+cancelSettingsBtn.addEventListener('click', () => closeDialog(settingsDialog));
+settingsDialog.addEventListener('click', (e) => {
+  if (e.target === settingsDialog) closeDialog(settingsDialog);
+});
 
 // Event Listeners — Students & Sessions
 toggleNewStudentBtn.addEventListener('click', () => {
@@ -1475,10 +1994,19 @@ quickHoursBtns.forEach((btn) => {
 
 lessonForm.addEventListener('submit', handleSaveLesson);
 saveAddAnotherBtn.addEventListener('click', () => saveLessonFromModal({ keepOpen: true }));
-closeLessonModalBtn.addEventListener('click', () => closeDialog(logLessonDialog));
-cancelLessonBtn.addEventListener('click', () => closeDialog(logLessonDialog));
+closeLessonModalBtn.addEventListener('click', () => {
+  editingSession = null;
+  closeDialog(logLessonDialog);
+});
+cancelLessonBtn.addEventListener('click', () => {
+  editingSession = null;
+  closeDialog(logLessonDialog);
+});
 logLessonDialog.addEventListener('click', (e) => {
-  if (e.target === logLessonDialog) closeDialog(logLessonDialog);
+  if (e.target === logLessonDialog) {
+    editingSession = null;
+    closeDialog(logLessonDialog);
+  }
 });
 
 // Student Report Modal Events
@@ -1525,18 +2053,19 @@ studentReportDialog.addEventListener('click', (e) => {
 modalExportXlsxBtn.addEventListener('click', () => {
   if (!activeStudentForReport) return;
   const lang = getSelectedRadioValue(modalReportLangRadios, 'fr');
-  triggerExcelExport(activeStudentForReport, reportFromInput.value, reportToInput.value, lang);
+  triggerExcelExport({ mode: 'student', student: activeStudentForReport }, reportFromInput.value, reportToInput.value, lang);
 });
 
 modalExportPdfBtn.addEventListener('click', () => {
   if (!activeStudentForReport) return;
-  const student = activeStudentForReport;
-  const from = reportFromInput.value;
-  const to = reportToInput.value;
   const lang = getSelectedRadioValue(modalReportLangRadios, 'fr');
-  closeDialog(studentReportDialog);
-  activeStudentForReport = null;
-  triggerPdfExport(student, from, to, lang);
+  triggerPdfExport({ mode: 'student', student: activeStudentForReport }, reportFromInput.value, reportToInput.value, lang);
+});
+
+modalSharePdfBtn.addEventListener('click', () => {
+  if (!activeStudentForReport) return;
+  const lang = getSelectedRadioValue(modalReportLangRadios, 'fr');
+  triggerPdfShare({ mode: 'student', student: activeStudentForReport }, reportFromInput.value, reportToInput.value, lang);
 });
 
 // Edit Student Modal Events
@@ -1581,7 +2110,7 @@ filterStudent.addEventListener('input', () => {
 exportStudentSelect.addEventListener('change', () => {
   clearError(exportError);
   renderPrintReport(
-    resolveSelectedExportStudent(),
+    resolveSelectedExportTarget(),
     filterFrom.value,
     filterTo.value,
     getSelectedRadioValue(reportLangRadios, 'fr')
@@ -1599,7 +2128,7 @@ showAllBtn.addEventListener('click', () => {
 reportLangRadios.forEach((radio) => {
   radio.addEventListener('change', () => {
     renderPrintReport(
-      resolveSelectedExportStudent(),
+      resolveSelectedExportTarget(),
       filterFrom.value,
       filterTo.value,
       getSelectedRadioValue(reportLangRadios, 'fr')
@@ -1607,40 +2136,36 @@ reportLangRadios.forEach((radio) => {
   });
 });
 
-function ensureExportStudentSelected() {
+function ensureExportTargetSelected() {
   clearError(exportError);
-  const student = resolveSelectedExportStudent();
-  if (!student) {
+  const target = resolveSelectedExportTarget();
+  if (!target) {
     showError(
       exportError,
-      'Please select a student in "Export Report For" (or tap Report on a student card) to export an individual report.'
+      'Please select a student or All Students in "Export Report For" first.'
     );
     exportStudentSelect.focus();
     return null;
   }
-  return student;
+  return target;
 }
 
 exportXlsxBtn.addEventListener('click', () => {
-  const student = ensureExportStudentSelected();
-  if (!student) return;
-  triggerExcelExport(
-    student,
-    filterFrom.value,
-    filterTo.value,
-    getSelectedRadioValue(reportLangRadios, 'fr')
-  );
+  const target = ensureExportTargetSelected();
+  if (!target) return;
+  triggerExcelExport(target, filterFrom.value, filterTo.value, getSelectedRadioValue(reportLangRadios, 'fr'));
 });
 
 exportPdfBtn.addEventListener('click', () => {
-  const student = ensureExportStudentSelected();
-  if (!student) return;
-  triggerPdfExport(
-    student,
-    filterFrom.value,
-    filterTo.value,
-    getSelectedRadioValue(reportLangRadios, 'fr')
-  );
+  const target = ensureExportTargetSelected();
+  if (!target) return;
+  triggerPdfExport(target, filterFrom.value, filterTo.value, getSelectedRadioValue(reportLangRadios, 'fr'));
+});
+
+sharePdfBtn.addEventListener('click', () => {
+  const target = ensureExportTargetSelected();
+  if (!target) return;
+  triggerPdfShare(target, filterFrom.value, filterTo.value, getSelectedRadioValue(reportLangRadios, 'fr'));
 });
 
 // Delete Session Events
@@ -1712,7 +2237,15 @@ backupImportInput.addEventListener('change', async () => {
   }
 });
 
-// PWA Install Prompt & Service Worker
+// Online / Offline Auto-Sync & PWA Install Prompt
+window.addEventListener('online', () => {
+  if (currentUser) syncFromCloud({ silent: true });
+});
+
+window.addEventListener('offline', () => {
+  updateSyncStatusText();
+});
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
@@ -1746,6 +2279,7 @@ if (
 // Initialize App & Auth Session
 async function initApp() {
   initThemePicker();
+  setUiLanguage(currentUiLang, { syncCloud: false });
   applyDefaultFilters();
   setAppScreen('loading');
 
@@ -1768,8 +2302,12 @@ async function initApp() {
       enterSignedOutState();
     }
   } catch (err) {
-    enterSignedOutState();
-    showError(authError, err?.message || 'Could not connect to Supabase.');
+    if (isOfflineLikeError(err)) {
+      enterSignedOutState();
+    } else {
+      enterSignedOutState();
+      showError(authError, err?.message || 'Could not connect to Supabase.');
+    }
   }
 
   supabase.auth.onAuthStateChange((event, session) => {

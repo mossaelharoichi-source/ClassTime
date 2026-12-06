@@ -1,4 +1,12 @@
 import { downloadXlsxReport } from './xlsx-export.js';
+import { downloadPdfReport } from './pdf-export.js';
+import { downloadBlob } from './download.js';
+import {
+  PRESET_THEMES,
+  loadSavedThemeSelection,
+  saveThemeSelection,
+  applyThemeToDocument
+} from './theme.js';
 import {
   initSupabase,
   getSupabase,
@@ -82,6 +90,10 @@ const appMain = document.getElementById('app-main');
 const appFooter = document.getElementById('app-footer');
 const syncStatusNote = document.getElementById('sync-status-note');
 const syncNowBtn = document.getElementById('sync-now-btn');
+const themeSwatchesEl = document.getElementById('theme-swatches');
+const themeCustomWrap = document.getElementById('theme-custom-wrap');
+const customThemeInput = document.getElementById('custom-theme-input');
+const themeActiveLabel = document.getElementById('theme-active-label');
 
 // DOM References — Students Roster
 const studentsCountBadge = document.getElementById('students-count-badge');
@@ -190,6 +202,9 @@ let activeStudentForReport = null;
 let pendingDeleteId = null;
 let toastTimer = null;
 let deferredInstallPrompt = null;
+let themeSelection = loadSavedThemeSelection();
+let currentTheme = applyThemeToDocument(themeSelection);
+const themeSwatchButtons = [];
 
 // Date Utilities (local timezone safe)
 function toIsoDate(date) {
@@ -327,9 +342,67 @@ async function syncFromCloud({ silent = false } = {}) {
   }
 }
 
+// Theme Management (UI + PDF)
+function updateThemePickerUI() {
+  themeActiveLabel.textContent = currentTheme.label;
+  customThemeInput.value = currentTheme.primary;
+  themeCustomWrap.classList.toggle('is-active', currentTheme.id === 'custom');
+
+  themeSwatchButtons.forEach(({ btn, id }) => {
+    const active = currentTheme.id === id;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function selectTheme(nextSelection, { syncCloud = true } = {}) {
+  themeSelection = {
+    id: nextSelection.id || 'blue',
+    customHex: nextSelection.customHex || themeSelection.customHex || '#1e40af'
+  };
+  currentTheme = applyThemeToDocument(themeSelection);
+  saveThemeSelection(themeSelection);
+  updateThemePickerUI();
+
+  if (syncCloud && currentUser) {
+    const supabase = getSupabase();
+    if (supabase) {
+      supabase.auth.updateUser({ data: { classtime_theme: themeSelection } }).catch(() => {});
+    }
+  }
+}
+
+function initThemePicker() {
+  for (const preset of PRESET_THEMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-swatch';
+    btn.style.backgroundColor = preset.primary;
+    btn.title = preset.label;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', `${preset.label} theme`);
+    btn.addEventListener('click', () => selectTheme({ id: preset.id, customHex: preset.primary }));
+    themeSwatchesEl.insertBefore(btn, themeCustomWrap);
+    themeSwatchButtons.push({ btn, id: preset.id });
+  }
+
+  customThemeInput.addEventListener('input', (e) => {
+    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: false });
+  });
+  customThemeInput.addEventListener('change', (e) => {
+    selectTheme({ id: 'custom', customHex: e.target.value }, { syncCloud: true });
+  });
+
+  updateThemePickerUI();
+}
+
 async function enterSignedInState(user) {
   currentUser = user;
   userEmailBadge.textContent = user.email || 'Signed in';
+  const savedCloudTheme = user.user_metadata && user.user_metadata.classtime_theme;
+  if (savedCloudTheme && typeof savedCloudTheme === 'object') {
+    selectTheme(savedCloudTheme, { syncCloud: false });
+  }
   setAppScreen('loading');
   await syncFromCloud({ silent: true });
   setAppScreen('app');
@@ -867,6 +940,7 @@ function buildStudentReportData(student, from, to, lang) {
     periodText,
     studentLabel: t.studentLabel,
     studentName,
+    studentLevel: student && student.level ? student.level : '',
     generatedText: `${t.generatedLabel} ${t.formatDate(getTodayIso())}`,
     metaLine: metaParts.join('  |  '),
     emptyText: t.empty,
@@ -987,20 +1061,9 @@ function triggerExcelExport(student, from, to, lang) {
 
 function triggerPdfExport(student, from, to, lang) {
   const report = buildStudentReportData(student, from, to, lang);
-  renderPrintReport(student, from, to, lang);
-
-  const originalTitle = document.title;
-  document.title = buildExportFilename(report.filePrefix, from, to, 'pdf').replace(/\.pdf$/, '');
-
-  window.addEventListener(
-    'afterprint',
-    () => {
-      document.title = originalTitle;
-    },
-    { once: true }
-  );
-
-  window.print();
+  const filename = buildExportFilename(report.filePrefix, from, to, 'pdf');
+  downloadPdfReport(report, filename, currentTheme);
+  showToast(`Downloaded ${filename}`);
 }
 
 // Feedback & Modal Helpers
@@ -1557,14 +1620,7 @@ backupExportBtn.addEventListener('click', () => {
     2
   );
   const blob = new Blob([payload], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `classtime-backup-${getTodayIso()}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(blob, `classtime-backup-${getTodayIso()}.json`);
   showToast('Backup downloaded');
 });
 
@@ -1644,6 +1700,7 @@ if (
 
 // Initialize App & Auth Session
 async function initApp() {
+  initThemePicker();
   applyDefaultFilters();
   setAppScreen('loading');
 

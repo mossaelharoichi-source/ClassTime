@@ -1,3 +1,5 @@
+import { downloadBlob } from './download.js';
+
 /**
  * Dependency-free OOXML (.xlsx) generator.
  * Produces a valid, styled, LTR Excel workbook without external libraries.
@@ -318,14 +320,7 @@ const encoder = new TextEncoder();
     const blob = new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    downloadBlob(blob, filename);
   }
 
   export { generateXlsxBytes, downloadXlsxReport };

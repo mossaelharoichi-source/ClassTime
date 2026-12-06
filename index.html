@@ -110,6 +110,24 @@
     </section>
 
     <main id="app-main" class="main-content" hidden>
+      <!-- App & PDF Theme Color Bar -->
+      <section class="card theme-bar no-print" aria-label="Theme and PDF color">
+        <div class="theme-bar-label">
+          <span class="field-label">Theme &amp; PDF Color</span>
+          <span id="theme-active-label" class="theme-active-pill">Royal Blue</span>
+        </div>
+        <div id="theme-swatches" class="theme-swatches" role="radiogroup" aria-label="Select theme color">
+          <label class="theme-custom-wrap" id="theme-custom-wrap" title="Custom color">
+            <input
+              type="color"
+              id="custom-theme-input"
+              class="theme-custom-input"
+              value="#1e40af"
+              aria-label="Pick custom theme color"
+            />
+          </label>
+        </div>
+      </section>
       <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
       <section class="card no-print" aria-labelledby="students-heading">
         <div class="card-header">

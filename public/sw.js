@@ -1,4 +1,4 @@
-const CACHE_NAME = 'classtime-v5';
+const CACHE_NAME = 'classtime-v6';
 const APP_ASSETS = [
   './',
   './index.html',

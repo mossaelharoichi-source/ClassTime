@@ -458,12 +458,21 @@
         </div>
       </div>
 
+      <p id="lesson-created-meta" class="lesson-meta-box" hidden></p>
+
       <p id="form-error" class="form-error" role="alert" hidden></p>
 
       <div class="modal-actions">
         <button type="button" id="cancel-lesson-btn" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
         <button type="button" id="save-add-another-btn" class="btn btn-outline" data-i18n="saveAndAddAnother">Save &amp; Add Another</button>
         <button type="submit" id="save-lesson-btn" class="btn btn-primary" data-i18n="saveHours">Save Hours</button>
+      </div>
+
+      <div id="lesson-danger-zone" class="modal-danger-zone" hidden>
+        <span class="modal-danger-hint" data-i18n="dangerZoneHint">To avoid accidental deletion, confirm below:</span>
+        <button type="button" id="delete-session-in-modal-btn" class="btn btn-ghost-danger btn-sm" data-i18n="deleteSessionBtn">
+          Delete
+        </button>
       </div>
     </form>
   </dialog>
@@ -589,11 +598,11 @@
   <!-- Lightweight Delete Session Confirmation Modal -->
   <dialog id="delete-dialog" class="modal no-print" aria-labelledby="delete-dialog-title">
     <div class="modal-body">
-      <h3 id="delete-dialog-title" class="modal-title">Delete Session?</h3>
+      <h3 id="delete-dialog-title" class="modal-title" data-i18n="deleteSessionTitle">Delete Session?</h3>
       <p id="delete-dialog-desc" class="modal-desc"></p>
       <div class="modal-actions">
-        <button type="button" id="cancel-delete-btn" class="btn btn-ghost">Cancel</button>
-        <button type="button" id="confirm-delete-btn" class="btn btn-danger">Delete</button>
+        <button type="button" id="cancel-delete-btn" class="btn btn-ghost" data-i18n="cancel">Cancel</button>
+        <button type="button" id="confirm-delete-btn" class="btn btn-danger" data-i18n="deleteBtn">Delete</button>
       </div>
     </div>
   </dialog>

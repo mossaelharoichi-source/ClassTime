@@ -1084,6 +1084,36 @@ body {
   border-collapse: collapse;
 }
 
+.session-row-clickable {
+  cursor: pointer;
+}
+
+.lesson-meta-box {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.78125rem;
+  color: var(--text-muted);
+}
+
+.modal-danger-zone {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modal-danger-hint {
+  font-size: 0.78125rem;
+  color: var(--text-muted);
+}
+
 .session-actions-cell {
   display: inline-flex;
   align-items: center;
@@ -1325,7 +1355,7 @@ body {
 
   .action-col,
   .sessions-table td[data-col="action"] {
-    width: 84px;
+    width: 48px;
     text-align: end;
   }
 }
@@ -1368,6 +1398,8 @@ body {
   padding: 0;
   max-width: 400px;
   width: calc(100% - 32px);
+  max-height: 90dvh;
+  overflow-y: auto;
   box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
 }
 

@@ -160,6 +160,9 @@ const entryHours = document.getElementById('entry-hours');
 const entryLevel = document.getElementById('entry-level');
 const entryStatusRadios = Array.from(document.querySelectorAll('input[name="entry-status"]'));
 const quickHoursBtns = Array.from(document.querySelectorAll('.quick-hours .chip'));
+const lessonCreatedMeta = document.getElementById('lesson-created-meta');
+const lessonDangerZone = document.getElementById('lesson-danger-zone');
+const deleteSessionInModalBtn = document.getElementById('delete-session-in-modal-btn');
 const formError = document.getElementById('form-error');
 
 // DOM References — Per-Student Report Modal
@@ -1039,8 +1042,24 @@ function render() {
 
     for (const session of filtered) {
       const tr = document.createElement('tr');
+      tr.className = 'session-row-clickable';
       const dayEn = getWeekdayName(session.date, 'en');
       const status = session.status || 'completed';
+
+      const openSessionDetails = () => {
+        const matchedStu =
+          students.find((st) => st.id === session.studentId) || {
+            id: session.studentId || '',
+            name: session.student,
+            level: session.level || ''
+          };
+        openLogLessonModal(matchedStu, session);
+      };
+
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        openSessionDetails();
+      });
 
       const tdDate = document.createElement('td');
       tdDate.dataset.col = 'date';
@@ -1086,30 +1105,13 @@ function render() {
       const editSessBtn = document.createElement('button');
       editSessBtn.type = 'button';
       editSessBtn.className = 'edit-session-btn';
-      editSessBtn.setAttribute('aria-label', `Edit session for ${session.student} on ${session.date}`);
-      editSessBtn.title = 'Edit session';
+      editSessBtn.setAttribute('aria-label', `View or edit session for ${session.student} on ${session.date}`);
+      editSessBtn.title = 'View / Edit session';
       editSessBtn.innerHTML =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
-      editSessBtn.addEventListener('click', () => {
-        const matchedStu =
-          students.find((st) => st.id === session.studentId) || {
-            id: session.studentId || '',
-            name: session.student,
-            level: session.level || ''
-          };
-        openLogLessonModal(matchedStu, session);
-      });
+      editSessBtn.addEventListener('click', openSessionDetails);
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'delete-btn';
-      delBtn.setAttribute('aria-label', `Delete session for ${session.student} on ${session.date}`);
-      delBtn.title = 'Delete session';
-      delBtn.innerHTML =
-        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
-      delBtn.addEventListener('click', () => openDeleteConfirm(session));
-
-      actionWrap.append(editSessBtn, delBtn);
+      actionWrap.append(editSessBtn);
       tdAction.appendChild(actionWrap);
 
       tr.append(tdDate, tdDay, tdStudent, tdLevel, tdHours, tdAction);
@@ -1662,6 +1664,14 @@ function openLogLessonModal(student, sessionToEdit = null) {
     setRadioValue(entryStatusRadios, sessionToEdit.status || 'completed');
     saveAddAnotherBtn.hidden = true;
     saveLessonBtn.textContent = uiDict.saveChanges;
+    lessonDangerZone.hidden = false;
+    if (sessionToEdit.createdAt) {
+      const formattedCreated = new Date(sessionToEdit.createdAt).toLocaleString();
+      lessonCreatedMeta.textContent = `${uiDict.loggedAtLabel} ${formattedCreated}`;
+      lessonCreatedMeta.hidden = false;
+    } else {
+      lessonCreatedMeta.hidden = true;
+    }
   } else {
     const today = getTodayIso();
     if (filterTo.value && today > filterTo.value) {
@@ -1676,6 +1686,8 @@ function openLogLessonModal(student, sessionToEdit = null) {
     setRadioValue(entryStatusRadios, 'completed');
     saveAddAnotherBtn.hidden = false;
     saveLessonBtn.textContent = uiDict.saveHours;
+    lessonDangerZone.hidden = true;
+    lessonCreatedMeta.hidden = true;
   }
 
   updateEntryWeekday();
@@ -1928,6 +1940,11 @@ async function confirmDelete() {
   }
 
   closeDialog(deleteDialog);
+  if (editingSession && editingSession.id === idToDelete) {
+    closeDialog(logLessonDialog);
+    editingSession = null;
+    activeStudentForLesson = null;
+  }
   render();
   confirmDeleteBtn.disabled = false;
   confirmDeleteBtn.textContent = uiDict.deleteBtn;
@@ -1994,6 +2011,11 @@ quickHoursBtns.forEach((btn) => {
 
 lessonForm.addEventListener('submit', handleSaveLesson);
 saveAddAnotherBtn.addEventListener('click', () => saveLessonFromModal({ keepOpen: true }));
+deleteSessionInModalBtn.addEventListener('click', () => {
+  if (editingSession) {
+    openDeleteConfirm(editingSession);
+  }
+});
 closeLessonModalBtn.addEventListener('click', () => {
   editingSession = null;
   closeDialog(logLessonDialog);

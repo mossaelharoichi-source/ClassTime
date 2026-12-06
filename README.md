@@ -1,54 +1,47 @@
-# ClassTime — Teaching Hours Tracker
+# ClassTime — Teaching Hours Tracker (Vite + Supabase)
 
-A lightweight, mobile-first Progressive Web App (PWA) to track online English teaching hours and export weekly or monthly reports in **Excel (`.xlsx`)** and **PDF** (in **French** by default, or **English**).
+A lightweight, mobile-first Progressive Web App (PWA) to track online English teaching hours, sync securely across devices with **Supabase Auth & Postgres (RLS)**, and export weekly or monthly reports in **Excel (`.xlsx`)** and **PDF** (in **French** by default, or **English**).
 
-No build tools, databases, or external packages are required — everything runs directly in any modern browser and persists locally across reloads and sessions.
+## Project Structure
 
-## Files
+- `index.html` — App layout, auth screens, and print/PDF report container
+- `src/app.js` — Application UI logic, auth flow, reporting, and JSON backup/restore
+- `src/store.js` — Supabase Postgres queries, cloud sync, and localStorage migration helper
+- `src/supabase.js` — Vite-configured Supabase client (`VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`)
+- `src/xlsx-export.js` — Self-contained pure-JS `.xlsx` (OOXML) generator
+- `src/styles.css` — Mobile-first responsive styles and clean `@media print` PDF layout
+- `supabase/schema.sql` — Tables (`students`, `sessions`) and Row Level Security (RLS) policies
+- `public/manifest.webmanifest` & `public/sw.js` — PWA manifest and Service Worker
+- `public/icons/` — App icons (`180x180`, `192x192`, `512x512`, `SVG`)
 
-- `index.html` — App layout and print/PDF report container
-- `styles.css` — Mobile-first responsive styles and clean `@media print` PDF layout
-- `app.js` — Student profile roster, `+` quick lesson logging, weekday calculation, filtering, summary, and JSON backup/restore
-- `xlsx-export.js` — Self-contained pure-JS `.xlsx` (OOXML) generator
-- `manifest.webmanifest` & `sw.js` — PWA manifest and offline Service Worker for home screen installation
-- `icons/` — App icons (`180x180`, `192x192`, `512x512`, `SVG`)
+## 1. Supabase Setup
 
-## Option 1: Run Locally (Desktop & Phone on Same Wi-Fi)
+1. Create a project in [Supabase](https://supabase.com/).
+2. Open **SQL Editor** in your Supabase dashboard and run the contents of `supabase/schema.sql`.
+3. Copy `.env.example` to `.env` and fill in your values from **Project Settings → API**:
+   ```env
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+   VITE_ALLOW_SIGNUP=true
+   ```
+4. Once you create your personal account, you can set `VITE_ALLOW_SIGNUP=false` (and disable signups in Supabase **Authentication → Providers → Email** or **User Signups**) so only your account can sign in.
 
-Serve the folder over HTTP using any simple static server (for example Python, Node, or VS Code Live Server):
+## 2. Run Locally
 
-### Using Python (built-in)
 ```bash
-cd ClassTime
-python -m http.server 8000 --bind 0.0.0.0
+npm install
+npm run dev
 ```
-- **On your computer:** open `http://localhost:8000` in Chrome.
-- **On your phone (same Wi-Fi):** find your computer's local IP address (`ipconfig` on Windows, `ifconfig`/`ip addr` on macOS/Linux) and open `http://<YOUR-PC-IP>:8000` in Chrome or Safari.
 
-### Using Node.js
+To expose it to your phone on the same Wi-Fi:
 ```bash
-npx serve . -l 8000
+npm run dev -- --host
 ```
 
-> **Note:** Opening `index.html` directly via `file://` also works for logging and exporting, though browsers require `http://localhost` or `https://` for Service Worker offline caching and full PWA home screen installation.
+## 3. Build & Deploy
 
-## Option 2: Deploy to a Free Web Host (Recommended for Mobile + PWA)
+```bash
+npm run build
+```
 
-Because ClassTime is 100% static files, you can deploy it in under a minute over HTTPS (which enables full **"Install App" / "Add to Home Screen"** and offline use on mobile):
-
-- **Netlify Drop:** Drag and drop the `ClassTime` folder onto [app.netlify.com/drop](https://app.netlify.com/drop).
-- **GitHub Pages:** Push the folder to a GitHub repository and enable **Settings → Pages → Deploy from branch**.
-- **Cloudflare Pages / Vercel:** Upload or connect the repository as a static site (no build command, output directory `.`).
-
-## Add to Your Phone's Home Screen
-
-- **Android (Google Chrome):** Open the hosted URL → tap the **⋮** menu → **Add to home screen** (or **Install app**).
-- **iPhone / iPad (Safari):** Open the hosted URL → tap the **Share** button → **Add to Home Screen**.
-
-## Exporting Individual Student Reports & Backups
-
-- **Per-Student Reports:** Each student has their own individual report so you never mix students together when sharing a report. Tap **Report** directly on any student card (or pick the student in **Export Report For**) to export only that student's sessions.
-- **Report Language:** Defaults to **Français** (`Date`, `Jour`, `Étudiant`, `Niveau`, `Heures`, `Total des heures`). Switch to **English** (`Date`, `Day`, `Student`, `Level`, `Hours`, `Total Hours`) anytime before exporting.
-- **Excel (`.xlsx`):** Downloads a formatted left-to-right `.xlsx` spreadsheet for that specific student and selected date range (e.g., `rapport-sarah-martin-2026-12-01_2026-12-06.xlsx`).
-- **PDF:** Opens the browser print dialog using a clean print layout for that student (hiding forms, student cards, filters, and buttons) — choose **Save as PDF**.
-- **Moving between devices:** Use **Backup JSON** / **Restore** in the footer to transfer your saved students and sessions between your computer and phone.
+Deploy the project to **Vercel**, **Netlify**, or **Cloudflare Pages** (build command: `npm run build`, output directory: `dist`) and add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_ALLOW_SIGNUP` in your hosting provider's Environment Variables.

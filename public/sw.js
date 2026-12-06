@@ -1,10 +1,7 @@
-const CACHE_NAME = 'classtime-v3';
+const CACHE_NAME = 'classtime-v4';
 const APP_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './xlsx-export.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-180.png',
@@ -37,6 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Never cache cross-origin calls (e.g., Supabase API & Auth requests)
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
@@ -56,7 +54,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        if (response && response.status === 200) {
+        if (response && response.status === 200 && url.pathname.includes('/assets/')) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }

@@ -14,7 +14,7 @@
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png" />
   <link rel="apple-touch-icon" href="./icons/icon-180.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -26,12 +26,96 @@
           <p class="brand-subtitle">Online English Teaching Log</p>
         </div>
       </div>
-      <button type="button" id="install-btn" class="btn btn-ghost btn-sm" hidden>
-        Install App
-      </button>
+      <div class="header-actions">
+        <button type="button" id="install-btn" class="btn btn-ghost btn-sm" hidden>
+          Install App
+        </button>
+        <div id="user-controls" class="user-controls" hidden>
+          <span id="user-email-badge" class="user-email-badge" title="Signed in account"></span>
+          <button type="button" id="sign-out-btn" class="btn btn-ghost btn-sm">
+            Sign Out
+          </button>
+        </div>
+      </div>
     </header>
 
-    <main class="main-content">
+    <!-- Missing Supabase .env Setup Notice -->
+    <section id="setup-view" class="card auth-card no-print" hidden aria-labelledby="setup-heading">
+      <h2 id="setup-heading" class="card-title">Supabase Configuration Required</h2>
+      <p class="auth-desc">
+        Add your Supabase <strong>Project URL</strong> and <strong>Anon Key</strong> to the <code>.env</code> file
+        (<code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>), run <code>supabase/schema.sql</code> in Supabase SQL Editor, then restart Vite.
+      </p>
+    </section>
+
+    <!-- Initial Auth Session Check Loading -->
+    <section id="loading-view" class="card auth-card loading-card no-print" hidden aria-live="polite">
+      <p class="loading-text">Connecting to Supabase...</p>
+    </section>
+
+    <!-- Sign In / Create Account Card -->
+    <section id="auth-view" class="card auth-card no-print" hidden aria-labelledby="auth-heading">
+      <div class="auth-header">
+        <h2 id="auth-heading" class="card-title">Sign In to ClassTime</h2>
+        <p class="auth-desc">Your students and lesson logs are securely synced to your personal Supabase account.</p>
+      </div>
+
+      <div id="auth-tabs" class="segmented auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" id="auth-tab-signin" class="auth-tab is-active" role="tab" aria-selected="true">
+          Sign In
+        </button>
+        <button type="button" id="auth-tab-signup" class="auth-tab" role="tab" aria-selected="false">
+          Create Account
+        </button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="auth-email" class="field-label">Email</label>
+          <input
+            type="email"
+            id="auth-email"
+            class="input"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="auth-password" class="field-label">Password</label>
+          <input
+            type="password"
+            id="auth-password"
+            class="input"
+            placeholder="Minimum 6 characters"
+            autocomplete="current-password"
+            minlength="6"
+            required
+          />
+        </div>
+
+        <p id="auth-error" class="form-error" role="alert" hidden></p>
+        <p id="auth-info" class="form-info" role="status" hidden></p>
+
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary auth-submit-btn">
+          Sign In
+        </button>
+      </form>
+    </section>
+
+    <main id="app-main" class="main-content" hidden>
+      <!-- Optional one-click local browser data migration banner -->
+      <section id="local-migration-banner" class="card migration-banner no-print" hidden>
+        <div class="migration-banner-text">
+          <strong>Local browser data found</strong>
+          <p id="local-migration-desc" class="panel-hint"></p>
+        </div>
+        <div class="migration-banner-actions">
+          <button type="button" id="dismiss-migration-btn" class="btn btn-ghost btn-sm">Dismiss</button>
+          <button type="button" id="import-local-btn" class="btn btn-primary btn-sm">Import to Cloud</button>
+        </div>
+      </section>
       <!-- Students Roster ("Accounts"): Create student first, tap + to log hours, tap Report to export that student -->
       <section class="card no-print" aria-labelledby="students-heading">
         <div class="card-header">
@@ -230,9 +314,11 @@
       <section id="print-report" class="print-only" aria-hidden="true"></section>
     </main>
 
-    <footer class="app-footer no-print">
-      <span class="footer-note">Saved locally on this browser</span>
+    <footer id="app-footer" class="app-footer no-print" hidden>
+      <span id="sync-status-note" class="footer-note">Synced with Supabase</span>
       <div class="footer-links">
+        <button type="button" id="sync-now-btn" class="link-btn">Sync Now</button>
+        <span aria-hidden="true">&middot;</span>
         <button type="button" id="backup-export-btn" class="link-btn">Backup JSON</button>
         <span aria-hidden="true">&middot;</span>
         <button type="button" id="backup-import-btn" class="link-btn">Restore</button>
@@ -437,7 +523,6 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>
 
-  <script src="./xlsx-export.js"></script>
-  <script src="./app.js"></script>
+  <script type="module" src="./src/app.js"></script>
 </body>
 </html>

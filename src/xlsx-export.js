@@ -2,10 +2,7 @@
  * Dependency-free OOXML (.xlsx) generator.
  * Produces a valid, styled, LTR Excel workbook without external libraries.
  */
-(function (global) {
-  'use strict';
-
-  const encoder = new TextEncoder();
+const encoder = new TextEncoder();
 
   const CRC_TABLE = (() => {
     const table = new Uint32Array(256);
@@ -331,8 +328,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
-  global.ClassTimeXlsx = {
-    generateXlsxBytes,
-    downloadXlsxReport
-  };
-})(window);
+  export { generateXlsxBytes, downloadXlsxReport };
+
+  if (typeof window !== 'undefined') {
+    window.ClassTimeXlsx = {
+      generateXlsxBytes,
+      downloadXlsxReport
+    };
+  }
